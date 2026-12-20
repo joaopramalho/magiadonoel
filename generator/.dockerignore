@@ -1,0 +1,6 @@
+*
+!pyproject.toml
+!src/
+!fixtures/
+!assets/
+**/__pycache__/

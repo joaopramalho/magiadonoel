@@ -1,7 +1,8 @@
+import {track,enabled} from './pixel'
 import React,{useState,useEffect,useRef} from 'react'
 import {Gift,Mail,Play,Check,Plus,Heart,X,MessageCircle} from 'lucide-react'
 import {theme as t,price,faq,how,info} from './product'
-import {letter,sample,track} from './services'
+import {letter,sample} from './services'
 export function Star(){return <svg aria-hidden="true" className="star" viewBox="0 0 40 48"><path fill="currentColor" d="M20 0Q22 22 40 24Q22 26 20 48Q18 26 0 24Q18 22 20 0"/></svg>}
 export function Logo({home}:{home:()=>void}){return <button className="logo" onClick={home}><Star/>{t.name}<Star/></button>}
 export function Divider(){return <div className="divider"><Star/></div>}
@@ -34,6 +35,6 @@ return <>
 <section className="pricing"><Divider/><h2>{t.product}</h2><div className="price"><strong>{price}</strong> Pagamento único</div>{['Vídeo personalizado com nome e idade','Uma conquista e um desejo de Natal','Vídeo para baixar e compartilhar'].map(s=><p key={s}><Check/>{s}</p>)}<button className="primary" onClick={begin}><Gift/>{t.cta}</button><p className="note">Nesta demonstração, você testa a compra sem pagar e recebe o vídeo de exemplo.</p></section>
 <section className="faq" id="duvidas"><h2>Dúvidas frequentes</h2>{faq.map(([q,a])=><details key={q}><summary>{q}<Plus/></summary><p>{a}</p></details>)}</section>
 <section className="end"><Divider/><h2>Neste Natal, dê uma lembrança que vai ficar para sempre.</h2><button className="primary" onClick={begin}>Criar meu vídeo por {price}</button></section></main>
-<footer><Logo home={()=>window.scrollTo(0,0)}/><div>{Object.keys(info).map(k=><button key={k} onClick={()=>open(k)}>{k}</button>)}<button onClick={()=>go(17)}>Recuperar pedido</button></div><small>Imagens criadas com inteligência artificial. Demonstração sem cobrança ou envio real.</small></footer>
+<footer>{enabled&&<button onClick={()=>open('Preferências de anúncios')}>Preferências de anúncios</button>}<Logo home={()=>window.scrollTo(0,0)}/><div>{Object.keys(info).map(k=><button key={k} onClick={()=>open(k)}>{k}</button>)}<button onClick={()=>go(17)}>Recuperar pedido</button></div><small>Imagens criadas com inteligência artificial. Demonstração sem cobrança ou envio real.</small></footer>
 {stick&&<div className="sticky"><button className="primary" onClick={begin}>Criar meu vídeo por {price}</button></div>}
 {t.support&&<a className="support" aria-label="Atendimento pelo WhatsApp" href={'https://wa.me/'+t.support}><MessageCircle/></a>}</>}

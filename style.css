@@ -97,3 +97,24 @@ textarea{display:block;font:inherit;color:inherit;background:white;width:100%;pa
 .shareVideo .outline{background:#f1f6ec;color:var(--green);border-color:#64836f;width:100%;margin:0 0 5px}
 .shareVideo .link{color:var(--green);min-height:48px}
 @media(max-width:800px){.write{padding:12px;font-size:1rem;gap:8px}#compose-body{padding:0 14px 14px}.age strong{font-size:1.28rem}.step14>.link{display:flex;margin:auto}.step4 .options button{scroll-margin-bottom:160px}.shareVideo .outline{padding-inline:5px}.step14 h1{margin-bottom:20px}}
+
+.dashboard{padding-block:48px;max-width:1050px}
+.dashboard form{max-width:460px;margin:40px auto}
+.dashboard section,.dashboard .tools{display:flex;gap:14px;flex-wrap:wrap;margin:24px 0;align-items:center}
+.dashboard article,.dashboard form,.dashboard table,.marketing{background:white;border:1px solid #dfd5c2;border-radius:18px;padding:22px}
+.dashboard article{flex:1;min-width:170px}
+.dashboard h2{font-size:1.8rem;margin:8px 0 0}
+.dashboard select{border:1px solid #ccc;padding:12px;border-radius:12px}
+.dashboard table{width:100%;text-align:left;white-space:nowrap}
+.dashboard td,.dashboard th{padding:12px;border-bottom:1px solid #eee}
+.marketing{position:fixed;bottom:14px;left:14px;max-width:min(380px,92vw);z-index:120;box-shadow:0 5px 28px #0002}
+.marketing button{margin:5px}
+.pix-code{max-width:240px;width:100%;margin:auto;display:block}
+
+.deliveryPlayer video,.dashboard video{aspect-ratio:9/16;max-height:68vh;width:auto;max-width:100%;margin:auto;background:#151310}
+.dashboard .test-form{margin:1rem 0;max-width:620px}
+.dashboard details{margin:14px 0}
+.dashboard summary{cursor:pointer;font-weight:600}
+.dashboard progress{display:block;margin:.4rem 0;max-width:150px}
+.dashboard .history{white-space:normal;min-width:170px;font-size:.85rem}
+.dashboard .history p{margin:.4rem 0}
