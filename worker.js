@@ -1,23 +1,534 @@
-import { onRequestGet } from "./functions/api/health.js";
+import { onRequestGet } from './functions/api/health.js'
+import { line } from './form.mjs'
+import { paymentHandler } from './payments.mjs'
+import { timingSafeEqual } from 'node:crypto'
+import { z } from 'zod'
+import { nameSchema } from './services.ts'
+
+const leaseMs = 120000
+const privateHeaders = {
+  'Cache-Control': 'private, no-store',
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Robots-Tag': 'noindex',
+}
+const json = (body, status = 200) =>
+  Response.json(body, { status, headers: privateHeaders })
+const error = (code) => json({ error: code }, code)
+const sql = (env, q, ...args) => env.DB.prepare(q).bind(...args)
+const random = () =>
+  crypto.randomUUID().replaceAll('-', '') +
+  crypto.randomUUID().replaceAll('-', '')
+async function hash(value) {
+  return Buffer.from(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)),
+  ).toString('hex')
+}
+function authorized(req, key) {
+  if (!key || key.length < 32) return false
+  const given = Buffer.from(req.headers.get('authorization') || '')
+  const token = Buffer.from('Bearer ' + key)
+  return given.length === token.length && timingSafeEqual(given, token)
+}
+function expiry(env) {
+  return (
+    Date.now() +
+    86400000 * Math.min(90, Math.max(1, Number(env.RETENTION_DAYS) || 7))
+  )
+}
+async function allowed(req, env, scope, max) {
+  const now = Date.now()
+  const key = await hash(
+    scope + ':' + (req.headers.get('cf-connecting-ip') || 'local'),
+  )
+  const row = await sql(
+    env,
+    `INSERT INTO rates VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET
+ count=CASE WHEN until_ms<=? THEN 1 ELSE count+1 END, until_ms=CASE WHEN until_ms<=? THEN excluded.until_ms ELSE until_ms END RETURNING count`,
+    key,
+    now + 60000,
+    now,
+    now,
+  ).first()
+  return row.count <= max
+}
+async function body(req) {
+  const reader = req.body?.getReader()
+  if (!reader) return {}
+  let text = ''
+  const decoder = new TextDecoder()
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    text += decoder.decode(value, { stream: true })
+    if (text.length > 8192) throw new TypeError()
+  }
+  return JSON.parse(text + decoder.decode() || '{}')
+}
+function cloudOrders(env) {
+  const query = (q, ...args) => sql(env, q, ...args)
+  return {
+    get: (id) =>
+      query(
+        'SELECT * FROM orders WHERE id=? AND expires>?',
+        id,
+        Date.now(),
+      ).first(),
+    bySession: (id) =>
+      query(
+        'SELECT * FROM orders WHERE session=? AND expires>?',
+        id,
+        Date.now(),
+      ).first(),
+    async reserve(id, method, amount, details) {
+      return (
+        await query(
+          'INSERT OR IGNORE INTO orders(id,method,amount,details,created,expires) VALUES(?,?,?,?,?,?)',
+          id,
+          method,
+          amount,
+          details,
+          Date.now(),
+          expiry(env),
+        ).run()
+      ).meta.changes
+    },
+    attach: (id, data) =>
+      query(
+        'UPDATE orders SET session=?,response=? WHERE id=? AND session IS NULL',
+        data.id,
+        JSON.stringify(data),
+        id,
+      ).run(),
+    update: (id, status) =>
+      query(
+        `UPDATE orders SET status=?,paid=?,response=NULL WHERE id=? AND paid IS NULL AND ? IN ('paid','expired')`,
+        status,
+        status === 'paid' ? Date.now() : null,
+        id,
+        status,
+      ).run(),
+  }
+}
+
+const input = z.object({
+  child_name: nameSchema,
+  child_age: z.number().int().min(0).max(17),
+  pronunciation: line,
+  achievement: line,
+  gift_wish: line,
+})
+function payload(row) {
+  const d = JSON.parse(row.details)
+  const details = row.authorized_test
+    ? d
+    : {
+        child_name: d.name,
+        child_age: d.age,
+        pronunciation: d.say,
+        achievement: d.achievement.startsWith('Prefiro')
+          ? ''
+          : d.achievement.startsWith('Quero')
+            ? d.custom
+            : d.achievement,
+        gift_wish: d.wish,
+      }
+  return { ...input.parse(details), order_id: row.id, locale: 'pt-BR' }
+}
+
+async function admin(req, env, path) {
+  if (!authorized(req, env.ADMIN_TOKEN)) return error(401)
+  const db = (q, ...args) => sql(env, q, ...args)
+  const now = Date.now()
+  if (path === '/api/admin/orders') {
+    const [totals, rows, attempts, mac] = await env.DB.batch([
+      db(
+        'SELECT count(*) total,count(paid) paid,coalesce(sum(CASE WHEN paid IS NOT NULL THEN amount END),0) revenue FROM orders WHERE authorized_test=0 AND expires>?',
+        now,
+      ),
+      db(
+        `SELECT o.id,o.created,o.method,o.amount,o.status,j.stage,j.started,j.ended,j.reason,j.metrics,j.attempt FROM orders o LEFT JOIN jobs j ON o.id=j.id WHERE o.expires>? ORDER BY created DESC LIMIT 200`,
+        now,
+      ),
+      db(
+        'SELECT job,num,started,ended,reason FROM attempts ORDER BY started DESC LIMIT 600',
+      ),
+      db('SELECT id,seen FROM generators ORDER BY seen DESC LIMIT 1'),
+    ])
+    return json({
+      totals: totals.results[0],
+      rows: rows.results.map((r) => ({
+        ...r,
+        metrics: JSON.parse(r.metrics),
+        history: attempts.results.filter((a) => a.job === r.id),
+      })),
+      mac: mac.results[0],
+    })
+  }
+  const data = await body(req)
+  if (path === '/api/admin/test') {
+    const id = crypto.randomUUID()
+    await db(
+      "INSERT INTO orders(id,method,status,amount,authorized_test,created,expires,details) VALUES(?,'test','test',0,1,?,?,?)",
+      id,
+      now,
+      expiry(env),
+      JSON.stringify(input.parse(data)),
+    ).run()
+    return json({ id }, 201)
+  }
+  if (path === '/api/admin/retry') {
+    const job = await db(
+      `UPDATE jobs SET stage='queued',available=0,reason=NULL,ended=NULL,lease=NULL,until_ms=NULL WHERE id=? AND stage IN ('failed','manual_review','ready') AND id IN (SELECT id FROM orders WHERE (paid IS NOT NULL OR authorized_test=1) AND expires>?) RETURNING id`,
+      data.id,
+      now,
+    ).first()
+    return job ? json(job) : error(409)
+  }
+  if (path === '/api/admin/link') return link(env, data.id)
+  return error(404)
+}
+async function link(env, id) {
+  const token = random()
+  const expires =
+    Date.now() + Math.max(1, Number(env.LINK_HOURS) || 48) * 3600000
+  const row = await sql(
+    env,
+    `INSERT INTO links SELECT ?,j.id,min(?,o.expires) FROM jobs j JOIN orders o ON j.id=o.id WHERE j.id=? AND j.stage='ready' AND o.expires>? RETURNING expires`,
+    await hash(token),
+    expires,
+    id,
+    Date.now(),
+  ).first()
+  return row
+    ? json({ url: '/api/watch/' + token, expires: row.expires })
+    : error(404)
+}
+async function watch(req, env, path) {
+  if (!/^\/api\/watch\/[a-f0-9]{64}$/.test(path)) return error(404)
+  const row = await sql(
+    env,
+    `SELECT object_key FROM links JOIN jobs ON jobs.id=links.job WHERE links.hash=? AND links.expires>? AND jobs.stage='ready'`,
+    await hash(path.split('/').pop()),
+    Date.now(),
+  ).first()
+  if (!row) return error(404)
+  const object = await env.VIDEOS.get(row.object_key, { range: req.headers })
+  if (!object) return error(404)
+  const headers = new Headers({
+    ...privateHeaders,
+    'Content-Type': 'video/mp4',
+    'Accept-Ranges': 'bytes',
+    'Content-Length': String(object.size),
+  })
+  if (new URL(req.url).searchParams.has('download'))
+    headers.set(
+      'Content-Disposition',
+      'attachment; filename="Magia-do-Noel.mp4"',
+    )
+  if (object.range) {
+    const { offset, length } = object.range
+    headers.set(
+      'Content-Range',
+      `bytes ${offset}-${offset + length - 1}/${object.size}`,
+    )
+    headers.set('Content-Length', length)
+  }
+  return new Response(req.method === 'HEAD' ? null : object.body, {
+    headers,
+    status: object.range ? 206 : 200,
+  })
+}
+
+async function delivery(req, env) {
+  if (req.headers.get('origin') !== new URL(req.url).origin) return error(403)
+  const row = await sql(
+    env,
+    `SELECT j.id,j.stage,j.reason FROM orders o JOIN jobs j ON o.id=j.id WHERE o.id=? AND session=? AND paid IS NOT NULL AND o.expires>?`,
+    req.headers.get('x-order-id'),
+    req.headers.get('x-session-id'),
+    Date.now(),
+  ).first()
+  if (!row) return error(404)
+  return row.stage === 'ready' ? link(env, row.id) : json({ stage: row.stage })
+}
+
+const metrics = z
+  .object({
+    chars: z.number().nonnegative(),
+    seconds: z.number().nonnegative(),
+    hits: z.number().nonnegative(),
+    misses: z.number().nonnegative(),
+    calls: z.number().nonnegative(),
+    usd: z.number().nonnegative(),
+    brl: z.number().nonnegative(),
+    runtime: z.number().optional(),
+    mock: z.boolean().optional(),
+  })
+  .partial()
+async function internal(req, env, path) {
+  if (!authorized(req, env.GENERATOR_TOKEN))
+    return error((await allowed(req, env, 'internal', 15)) ? 401 : 429)
+  const db = (q, ...args) => sql(env, q, ...args)
+  const now = Date.now()
+  if (path === '/api/internal/jobs/health') return json({ ok: true })
+  const mac = req.headers.get('x-generator-id') || 'mac-m4'
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(mac)) return error(400)
+  const ping = () =>
+    db('INSERT OR REPLACE INTO generators VALUES(?,?)', mac, Date.now()).run()
+  if (path === '/api/internal/jobs/claim' && req.method === 'POST') {
+    await ping()
+    const lease = random()
+    // A single SQLite statement serializes claims, including recovery after a crash.
+    const job = await db(
+      `UPDATE jobs SET lease=?,until_ms=?,attempt=attempt+1,stage='processing',started=?,ended=NULL,reason=NULL
+   WHERE id=(SELECT j.id FROM jobs j JOIN orders o ON j.id=o.id
+    WHERE (o.paid IS NOT NULL OR o.authorized_test=1) AND o.expires>? AND j.available<=?
+    AND (j.stage='queued' OR j.until_ms<=?) AND NOT EXISTS(SELECT 1 FROM jobs WHERE until_ms>?)
+    ORDER BY o.created LIMIT 1) RETURNING id,attempt`,
+      lease,
+      now + leaseMs,
+      now,
+      now,
+      now,
+      now,
+      now,
+    ).first()
+    if (!job) return json({ job: null })
+    const order = await db(
+      'SELECT id,authorized_test,details FROM orders WHERE id=?',
+      job.id,
+    ).first()
+    return json({ job: { ...job, lease, order: payload(order) } })
+  }
+  const match = path.match(
+    /^\/api\/internal\/jobs\/([a-zA-Z0-9_-]{1,80})\/(.+)$/,
+  )
+  if (!match) return error(404)
+  const [, id, action] = match
+  const lease = req.headers.get('x-lease')
+  if (!lease) return error(409)
+  const where =
+    ' WHERE id=? AND lease=? AND until_ms>? AND id IN (SELECT id FROM orders WHERE expires>?)'
+  const active = () => [id, lease, Date.now(), Date.now()]
+  const row = await db('SELECT * FROM jobs' + where, ...active()).first()
+  if (!row) {
+    if (
+      action === 'complete' &&
+      (await db(
+        "SELECT id FROM jobs WHERE id=? AND stage='ready' AND object_key=?",
+        id,
+        `orders/${id}/${lease}/final.mp4`,
+      ).first())
+    )
+      return json({ ok: true })
+    return error(409)
+  }
+  const change = async (set, ...values) => {
+    const changed = await db(
+      'UPDATE jobs SET ' + set + where,
+      ...values,
+      ...active(),
+    ).run()
+    return changed.meta.changes ? json({ ok: true }) : error(409)
+  }
+  const finalKey = `orders/${id}/${lease}/final.mp4`
+  const cache = action.match(
+    /^cache\/(intros\/[a-f0-9]{64}\.mp4|voices\/[a-f0-9]{64}\.json)$/,
+  )
+  if (cache || action === 'file') {
+    const key = cache ? action : finalKey
+    if (cache && ['GET', 'HEAD'].includes(req.method)) {
+      const entry = await db(
+        'SELECT key FROM assets WHERE key=? AND expires>?',
+        key,
+        now,
+      ).first()
+      if (req.method === 'HEAD')
+        return entry && (await env.VIDEOS.head(key))
+          ? new Response(null, { headers: privateHeaders })
+          : error(404)
+      const object = entry && (await env.VIDEOS.get(key))
+      return object
+        ? new Response(object.body, { headers: privateHeaders })
+        : error(404)
+    }
+    const length = Number(req.headers.get('content-length'))
+    if (req.method !== 'PUT' || !req.body || length < 1 || length > 95000000)
+      return error(400)
+    if (!cache && (row.stage !== 'uploading' || length < 10000))
+      return error(409)
+    const sha = req.headers.get('x-sha256')
+    if (!/^[a-f0-9]{64}$/.test(sha)) return error(400)
+    await env.VIDEOS.put(key, req.body, { sha256: sha })
+    await db(
+      'INSERT OR REPLACE INTO assets VALUES(?,?)',
+      key,
+      expiry(env),
+    ).run()
+    return json({ ok: true })
+  }
+  if (req.method !== 'POST') return error(405)
+  if (action === 'heartbeat') {
+    await ping()
+    return change('until_ms=?', now + leaseMs)
+  }
+  const data = await body(req)
+  const stats = JSON.stringify(metrics.parse(data.metrics || {}))
+  if (action === 'progress') {
+    const stage = z
+      .enum([
+        'generating_voice',
+        'generating_lipsync',
+        'rendering',
+        'uploading',
+      ])
+      .parse(data.stage)
+    return change(
+      'stage=?,metrics=?,external_id=coalesce(?,external_id)',
+      stage,
+      stats,
+      data.external_id || null,
+    )
+  }
+  if (action === 'complete') {
+    if (row.stage !== 'uploading' || !(await env.VIDEOS.head(finalKey)))
+      return error(409)
+    return change(
+      "stage='ready',object_key=?,metrics=?,ended=?,lease=NULL,until_ms=NULL",
+      finalKey,
+      stats,
+      now,
+    )
+  }
+  if (action === 'fail') {
+    const reason = z
+      .string()
+      .regex(/^[a-z_]{1,40}$/)
+      .parse(data.reason)
+    const stage = data.manual
+      ? 'manual_review'
+      : row.attempt >= 3
+        ? 'failed'
+        : 'queued'
+    return change(
+      'stage=?,metrics=?,ended=?,reason=?,available=?,lease=NULL,until_ms=NULL',
+      stage,
+      stats,
+      now,
+      reason,
+      now + Math.min(300000, 5000 * 2 ** row.attempt),
+    )
+  }
+  return error(404)
+}
+
+async function payments(req, env, path) {
+  const handler = paymentHandler(cloudOrders(env), {
+    ...env,
+    APP_ORIGIN: new URL(req.url).origin,
+  })
+  const headers = Object.fromEntries(req.headers)
+  let result, status
+  const res = {
+    setHeader() {},
+    writeHead(code) {
+      status = code
+    },
+    end(text) {
+      result = new Response(text, {
+        status,
+        headers: { ...privateHeaders, 'Content-Type': 'application/json' },
+      })
+    },
+  }
+  await handler(
+    {
+      url: path,
+      method: req.method,
+      headers,
+      async *[Symbol.asyncIterator]() {
+        if (req.body) yield* req.body
+      },
+    },
+    res,
+    () => {},
+  )
+  return result || error(404)
+}
 
 export default {
-  async fetch(request, env) {
-    const { pathname } = new URL(request.url);
-    if (pathname === "/api/health") {
-      if (request.method !== "GET") {
-        return Response.json({ error: "Method not allowed" }, {
-          status: 405,
-          headers: { Allow: "GET", "Cache-Control": "no-store" },
-        });
+  async fetch(req, env) {
+    const path = new URL(req.url).pathname
+    try {
+      if (path === '/api') return error(404)
+      if (path === '/api/health') {
+        if (req.method !== 'GET')
+          return Response.json({ error: 'Method not allowed' }, {
+            status: 405, headers: { ...privateHeaders, Allow: 'GET' },
+          })
+        return onRequestGet({ env })
       }
-      return onRequestGet({ env });
+      if (!path.startsWith('/api/')) return env.ASSETS.fetch(req)
+      if (path.startsWith('/api/internal/'))
+        return await internal(req, env, path)
+      if (
+        path.startsWith('/api/watch/') &&
+        ['GET', 'HEAD'].includes(req.method)
+      ) {
+        if (!(await allowed(req, env, 'watch', 240))) return error(429)
+        return await watch(req, env, path)
+      }
+      if (req.method !== 'POST') return error(405)
+      if (
+        !(await allowed(
+          req,
+          env,
+          path.startsWith('/api/admin/') ? 'admin' : 'orders',
+          90,
+        ))
+      )
+        return error(429)
+      if (path.startsWith('/api/admin/')) return await admin(req, env, path)
+      if (path === '/api/delivery') return await delivery(req, env)
+      if (
+        ['/api/checkout', '/api/pix'].includes(path) &&
+        !(await allowed(req, env, 'create', 10))
+      )
+        return error(429)
+      return await payments(req, env, path)
+    } catch (e) {
+      return error(
+        e instanceof z.ZodError ||
+          e instanceof SyntaxError ||
+          e instanceof TypeError
+          ? 400
+          : 500,
+      )
     }
-    if (pathname === "/api" || pathname.startsWith("/api/")) {
-      return Response.json({ error: "Not found" }, {
-        status: 404,
-        headers: { "Cache-Control": "no-store" },
-      });
-    }
-    return env.ASSETS.fetch(request);
   },
-};
+  async scheduled(_, env) {
+    const now = Date.now()
+    const expired = await sql(
+      env,
+      'SELECT key FROM assets WHERE expires<=? LIMIT 500',
+      now,
+    ).all()
+    if (expired.results.length) {
+      await env.VIDEOS.delete(expired.results.map((r) => r.key))
+      await sql(
+        env,
+        'DELETE FROM assets WHERE expires<=? AND key IN (SELECT value FROM json_each(?))',
+        now,
+        JSON.stringify(expired.results.map((r) => r.key)),
+      ).run()
+    }
+    await env.DB.batch(
+      [
+        'DELETE FROM links WHERE expires<=?',
+        'DELETE FROM orders WHERE expires<=?',
+        'DELETE FROM rates WHERE until_ms<=?',
+      ].map((q) => sql(env, q, now)),
+    )
+  },
+}

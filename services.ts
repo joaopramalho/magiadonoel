@@ -15,12 +15,7 @@ export function letter(d:typeof blank){
   d.achievement&&!d.achievement.startsWith('Prefiro')?' Soube que você '+clean(d.achievement)+'. Que orgulho de você!':''
  return 'Ho, ho, ho! Olá, '+d.name.trim()+'! Você '+age+'!'+achievement+(d.wish.trim()?' Fiquei sabendo do seu sonho de Natal: '+clean(d.wish)+'.':'')+' Que seu Natal seja cheio de abraços e boas surpresas!'
 }
-export const endpoints={create:'POST /api/orders',pay:'POST /api/payments',get:'GET /api/orders/:id',status:'GET /api/orders/:id/status',video:'GET /api/orders/:id/video',recover:'POST /api/orders/:id/recover'}
-type EventName='PageView'|'ViewContent'|'VideoPlay'|'StartPersonalization'|'PersonalizationStepCompleted'|'PersonalizationCompleted'|'InitiateCheckout'|'PaymentMethodSelected'|'Purchase'|'VideoDownloaded'|'VideoShared'
-export function track(event:EventName,step?:number){/* No external tracking */ void event;void step}
 export const key='noel-demo-v1'
 export function recover(){try{return JSON.parse(localStorage.getItem(key)||'null')}catch{return null}}
 export function save(stage:number,method:string){try{localStorage.setItem(key,JSON.stringify({stage,method}))}catch{}}
 export function forget(){try{localStorage.removeItem(key)}catch{}}
-export const payment={code:'DEMONSTRACAO-SEM-VALOR-MAGIA-DO-NOEL',verify:(fail:boolean)=>new Promise<number>(r=>setTimeout(()=>r(fail?11:12),1450))}
-export const video={generate:(fail:boolean)=>new Promise<number>(r=>setTimeout(()=>r(fail?15:14),5400))}

@@ -6,3 +6,14 @@ dist
 !.env.example
 .DS_Store
 *.log
+
+.wrangler/
+.dev.vars*
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+generator/cache/
+generator/temp/
+generator/output/

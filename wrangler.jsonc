@@ -9,7 +9,9 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": [
       "/api",
-      "/api/*"
+      "/api/*",
+      "/admin",
+      "/admin/*"
     ]
   },
   "d1_databases": [
@@ -24,5 +26,23 @@
       "binding": "VIDEOS",
       "bucket_name": "magiadonoel-videos"
     }
-  ]
+  ],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "triggers": {
+    "crons": [
+      "17 * * * *"
+    ]
+  },
+  "vars": {
+    "RETENTION_DAYS": "7",
+    "LINK_HOURS": "48"
+  },
+  "previews": {
+    "vars": {
+      "RETENTION_DAYS": "7",
+      "LINK_HOURS": "48"
+    }
+  }
 }
