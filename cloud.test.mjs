@@ -17,6 +17,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
   const admin = crypto.randomUUID(),
     mac = crypto.randomUUID(),
     secret = crypto.randomUUID()
+  let emails = 0
   const mf = new Miniflare(
     convertV4MiniflareOptions({
       workers: [
@@ -29,13 +30,21 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
           d1Databases: ['DB'],
           r2Buckets: ['VIDEOS'],
           bindings: {
+            RESEND_API_KEY: 'fixture',
+            EMAIL_FROM: 'noel@example.org',
+            EMAIL_TEST_TO: 'test@example.org',
+            PUBLIC_ORIGIN: 'https://example.org',
             ADMIN_TOKEN: admin,
             GENERATOR_TOKEN: mac,
             STRIPE_WEBHOOK_SECRET: secret,
             STRIPE_SECRET_KEY: 'sk_test_fixture',
           },
-          outboundService: () => {
-            throw Error('offline')
+          outboundService: async (req) => {
+            if (req.url !== 'https://api.resend.com/emails') throw Error('offline')
+            assert.equal(req.method, 'POST')
+            assert.deepEqual((await req.json()).to, ['test@example.org'])
+            emails++
+            return Response.json({id:'test-id'})
           },
         },
       ],
@@ -175,11 +184,22 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
       200,
     )
     for (let i = 0; i < 2; i++)
-      assert.equal((await act('complete')).status, 200)
+      {
+        const completed = await act('complete')
+        assert.equal(completed.status, 200)
+      }
   })
   await t.test('uma entrega por conclusão, mesmo sem cliente consultando', async () => {
     const rows = await db.prepare('SELECT job FROM video_mail').all()
     assert.deepEqual(rows.results, [{job:id}])
+    let mail
+    for(let i=0;i<60;i++){
+      mail = await db.prepare("SELECT state,reason FROM video_mail").first()
+      if(mail.state === "accepted" || mail.reason) break
+      await new Promise(resolve => setTimeout(resolve,50))
+    }
+    assert.equal(mail.state, 'accepted', JSON.stringify(mail))
+    assert.equal(emails, 1)
     assert.equal((await request('admin/resend', admin, {id})).status,409)
   })
   await t.test('acesso restrito, range e expiração', async () => {

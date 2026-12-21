@@ -107,12 +107,14 @@ export async function dispatchMail(env, id, send = fetch) {
   let reason = 'network'
   try {
     const response = await send('https://api.resend.com/emails', {
-      method:'POST', redirect:'error', signal:AbortSignal.timeout(10000),
+      method:'POST', redirect:'manual', signal:AbortSignal.timeout(10000),
       headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json',
         'Idempotency-Key':'video/'+id+'/'+row.nonce},
       body:JSON.stringify({from:'Magia do Noel <'+env.EMAIL_FROM+'>',to:[to],
          ...message(env.PUBLIC_ORIGIN,token,order.expires,JSON.parse(order.details || '{}'),env.SUPPORT_EMAIL)}),
     })
+    // Older workerd dates reject redirect:error. Never follow a provider redirect.
+    if (response.status >= 300 && response.status < 400) return finish('failed','redirect')
     if (response.ok && (await response.json()).id) return finish('accepted')
     reason='http_'+response.status
     if (response.status>=400 && response.status<500 && ![408,409,429].includes(response.status))
