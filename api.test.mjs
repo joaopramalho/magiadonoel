@@ -6,6 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { checkoutApi } from './api.mjs'
+import { paymentConfig } from './live-payments.mjs'
 
 const order = crypto.randomUUID()
 const origin = 'http://127.0.0.1:5173'
@@ -263,3 +264,12 @@ test('Pix rejeita retorno de produção e detecta expiração', async (t) => {
   )
 })
 
+
+test('preço temporário público exige janela de teste válida e fecha automaticamente',()=>{
+  const origin='https://example.org'
+  const env={PUBLIC_ORIGIN:origin,STRIPE_LIVE_KEY:'rk_live_fixture',STRIPE_LIVE_WEBHOOK_SECRET:'whsec_fixture',INFINITEPAY_API_KEY:'inchk_fixture',INFINITEPAY_HANDLE:'fixture',RESEND_API_KEY:'fixture',EMAIL_FROM:'noel@example.org',PAYMENTS_PUBLIC_OPEN:'true'}
+  assert.deepEqual(paymentConfig(env,origin),{cardReady:true,pixReady:true,card:false,pix:false})
+  assert.equal(paymentConfig({...env,PAYMENTS_TEST_UNTIL:String(Date.now()-1000)},origin).pix,false)
+  assert.deepEqual(paymentConfig({...env,PAYMENTS_TEST_UNTIL:String(Date.now()+1800000)},origin),{cardReady:true,pixReady:true,card:true,pix:true})
+  assert.equal(paymentConfig({...env,PAYMENTS_TEST_UNTIL:String(Date.now()+1800000)},'https://preview.example.org').card,false)
+})

@@ -22,7 +22,12 @@ export function paymentConfig(env, origin) {
   const cardReady = production && /^(rk|sk)_live_\S+$/.test(env.STRIPE_LIVE_KEY||'') && /^whsec_\S+$/.test(env.STRIPE_LIVE_WEBHOOK_SECRET||'')
   const pixReady = production && infiniteReady(env)
   const emailReady = !!(env.RESEND_API_KEY && env.EMAIL_FROM)
-  const open = env.PAYMENTS_PUBLIC_OPEN==='true' && emailReady
+  // A temporary R$ 1 sale must never remain publicly open indefinitely.
+  // The normal public launch switch is ignored at the test price.
+  const testUntil = Number(env.PAYMENTS_TEST_UNTIL||0)
+  const open = emailReady && (amount===100
+    ? Number.isSafeInteger(testUntil) && Date.now()<testUntil
+    : env.PAYMENTS_PUBLIC_OPEN==='true')
   return { cardReady, pixReady, card:open&&cardReady, pix:open&&pixReady }
 }
 function stripe(env) {
