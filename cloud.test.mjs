@@ -48,25 +48,25 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
             if(req.url==='https://api.stripe.com/v1/checkout/sessions'){
               cardCreates++
               const fields=new URLSearchParams(await req.text())
-              assert.equal(fields.get('line_items[0][price_data][unit_amount]'),'100')
+              assert.equal(fields.get('line_items[0][price_data][unit_amount]'),'2490')
               assert.equal(req.headers.get('authorization'),'Bearer rk_live_fixture')
               const id=fields.get('client_reference_id')
               assert.equal(req.headers.get('idempotency-key'),'magia-do-noel-live-'+id)
-              return Response.json({id:'cs_live_fixture',url:'https://checkout.stripe.com/c/pay/cs_live_fixture',livemode:true,mode:'payment',currency:'brl',amount_total:100,client_reference_id:id,metadata:{product:'magia-do-noel'}})
+              return Response.json({id:'cs_live_fixture',url:'https://checkout.stripe.com/c/pay/cs_live_fixture',livemode:true,mode:'payment',currency:'brl',amount_total:2490,client_reference_id:id,metadata:{product:'magia-do-noel'}})
             }
             if(req.url==='https://api.checkout.infinitepay.io/links'){
               pixCreates++
               const data=await req.json()
               assert.equal(req.headers.get('x-api-key'),'inchk_fixture')
               assert.equal(data.handle,'fixture')
-              assert.equal(data.items[0].price,100)
+              assert.equal(data.items[0].price,2490)
               assert.equal(data.options.single_payment,true)
               assert.equal(data.options.require_delivery_address,false)
               assert.ok(Date.parse(data.options.valid_until)>Date.now())
               assert.equal(data.webhook_url,'https://example.org/api/webhooks/infinitepay')
               assert.equal(data.redirect_url,'https://example.org/pagamento/retorno')
               assert.ok(!data.customer&&!data.address)
-              pixOrders.set(data.order_nsu,{paid:false,amount:100,paid_amount:100,slug:'invoice-'+pixCreates,transaction:'tx-'+pixCreates,capture_method:'pix'})
+              pixOrders.set(data.order_nsu,{paid:false,amount:2490,paid_amount:2490,slug:'invoice-'+pixCreates,transaction:'tx-'+pixCreates,capture_method:'pix'})
               return Response.json({url:'https://checkout.infinitepay.com.br/pay/'+pixCreates})
             }
             if(req.url==='https://api.checkout.infinitepay.io/payment_check'){
@@ -325,7 +325,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
     assert.equal((await request('checkout',null,fields,h)).status,503)
     assert.equal((await request('admin/live-card',null,fields,h)).status,401)
     const previous=crypto.randomUUID()
-    await db.prepare("INSERT INTO orders(id,method,amount,details,created,expires,checkout_mode) VALUES(?,'stripe',2490,?,?,?,'live')").bind(previous,JSON.stringify(fields),Date.now(),Date.now()+600000).run()
+    await db.prepare("INSERT INTO orders(id,method,amount,details,created,expires,checkout_mode) VALUES(?,'stripe',100,?,?,?,'live')").bind(previous,JSON.stringify(fields),Date.now(),Date.now()+600000).run()
     assert.equal((await request('admin/live-card',admin,fields,{'x-order-id':previous})).status,409)
     const first=await request('admin/live-card',admin,fields,h)
     assert.equal(first.status,200,await first.clone().text())
@@ -334,8 +334,8 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
     assert.equal((await request('admin/live-card',admin,fields,h)).status,200)
     assert.equal(cardCreates,1)
     const row=await db.prepare('SELECT checkout_mode,live_payment,paid,amount FROM orders WHERE id=?').bind(order).first()
-    assert.deepEqual(row,{checkout_mode:'live',live_payment:0,paid:null,amount:100})
-    const obj={id:provider,metadata:{product:'magia-do-noel'},client_reference_id:order,livemode:true,mode:'payment',currency:'brl',amount_total:100,status:'complete',payment_status:'paid',payment_intent:'pi_live_fixture'}
+    assert.deepEqual(row,{checkout_mode:'live',live_payment:0,paid:null,amount:2490})
+    const obj={id:provider,metadata:{product:'magia-do-noel'},client_reference_id:order,livemode:true,mode:'payment',currency:'brl',amount_total:2490,status:'complete',payment_status:'paid',payment_intent:'pi_live_fixture'}
     const notify=async(object,livemode=true,type='checkout.session.completed',secret=liveSecret)=>{
       const ev={livemode,type,data:{object}}
       return request('webhooks/stripe-live',null,ev,{'stripe-signature':Stripe.webhooks.generateTestHeaderString({payload:JSON.stringify(ev),secret})})
@@ -368,7 +368,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
     assert.notEqual(row.provider_order,order)
     assert.notEqual(row.provider_order,link.id)
     const p=pixOrders.get(row.provider_order)
-    const event={order_nsu:row.provider_order,invoice_slug:p.slug,transaction_nsu:p.transaction,amount:100}
+    const event={order_nsu:row.provider_order,invoice_slug:p.slug,transaction_nsu:p.transaction,amount:2490}
     const hook=ev=>request('webhooks/infinitepay',null,ev)
     const session={...h,'x-session-id':link.id}
     assert.equal((await request('webhooks/abacatepay-live',null,{})).status,410)
@@ -379,10 +379,10 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
     p.paid=true
     p.amount=1
     assert.equal((await hook(event)).status,400) // incorrect amount from provider
-    p.amount=100
+    p.amount=2490
     p.paid_amount=1
     assert.equal((await hook(event)).status,400)
-    p.paid_amount=100
+    p.paid_amount=2490
     assert.equal((await hook({...event,transaction_nsu:'wrong'})).status,400)
     assert.equal((await request('checkout/status',null,{order_nsu:row.provider_order,slug:p.slug,transaction_nsu:p.transaction},{...session,'x-session-id':row.provider_order})).status,404)
     for(let i=0;i<2;i++)assert.equal((await hook(event)).status,200)
@@ -395,7 +395,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
     const p2=pixOrders.get(row2.provider_order)
     p2.paid=true
     p2.capture_method='credit_card'
-    p2.paid_amount=110 // installments can increase customer total
+    p2.paid_amount=2700 // installments can increase customer total
     const proof={order_nsu:row2.provider_order,slug:p2.slug,transaction_nsu:p2.transaction}
     const session2={...h2,'x-session-id':second.id}
     assert.equal((await request('checkout/status',null,proof,session)).status,200) // paid old order only

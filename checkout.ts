@@ -1,5 +1,6 @@
 import { save, type blank } from './services'
 import { purchase } from './pixel'
+import { theme } from './product'
 
 const orderKey = 'noel-order',
   sessionKey = 'noel-session',
@@ -19,13 +20,16 @@ async function request(path: string, data?: object) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'X-Checkout-Amount': String(Math.round(theme.price*100)),
       'X-Order-Id': sessionStorage.getItem(orderKey) || '',
       'X-Session-Id': sessionStorage.getItem(sessionKey) || '',
     },
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(25000),
   })
-  if (!response.ok)
+  if (!response.ok) {
+    const error=await response.json().catch(()=>null)
+    if(error?.error==='price_changed')throw new Error('O preço foi atualizado. Recarregue a página para conferir o novo valor antes de pagar.')
     throw new Error(
       response.status === 409
         ? 'Já existe uma tentativa para este pedido. Consulte o pagamento ou fale com o atendimento antes de tentar novamente.'
@@ -33,6 +37,7 @@ async function request(path: string, data?: object) {
         ? 'O pagamento está temporariamente indisponível.'
         : 'Não foi possível consultar o pagamento. Tente novamente.',
     )
+  }
   return response.json()
 }
 
