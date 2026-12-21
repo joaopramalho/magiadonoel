@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { checkoutApi } from './api.mjs'
-import { paymentConfig } from './live-payments.mjs'
+import { paymentConfig, livePayment } from './live-payments.mjs'
 
 const order = crypto.randomUUID()
 const origin = 'http://127.0.0.1:5173'
@@ -31,7 +31,7 @@ const paid = {
   status: 'complete',
   livemode: false,
   currency: 'brl',
-  amount_total: 100,
+  amount_total: 2490,
 }
 
 async function setup(
@@ -99,7 +99,7 @@ test('o servidor define preço, método, retorno e idempotência', async (t) => 
   })
   assert.equal((await post('', {}, { ...form, amount: 1 })).status, 200)
   const [data, options] = args
-  assert.equal(data.line_items[0].price_data.unit_amount, 100)
+  assert.equal(data.line_items[0].price_data.unit_amount, 2490)
   assert.equal(data.line_items[0].price_data.currency, 'brl')
   assert.equal(data.success_url, origin + '/#stripe-success')
   assert.deepEqual(data.payment_method_types, ['card'])
@@ -177,7 +177,7 @@ test('Stripe assinado, persistência, acesso restrito e duplicatas', async (t) =
     )
   const other = await setup(t, {}, undefined, file)
   const report = await (await other('admin/orders', admin)).json()
-  assert.deepEqual(report.totals, { total: 1, paid: 1, revenue: 100 })
+  assert.deepEqual(report.totals, { total: 1, paid: 1, revenue: 2490 })
   assert.ok(!JSON.stringify(report).includes(form.email))
   assert.equal(
     (await other('/status', { 'x-session-id': 'another' })).status,
@@ -191,7 +191,7 @@ test('Pix de teste, reaproveitamento, assinatura e conferência de valor', async
     id: 'pix_char_fixture',
     externalId: order,
     devMode: true,
-    amount: 100,
+    amount: 2490,
     status: 'PENDING',
     brCode: 'test',
     brCodeBase64: 'fixture',
@@ -230,14 +230,14 @@ test('Pix de teste, reaproveitamento, assinatura e conferência de valor', async
       event,
     )
   }
-  assert.equal((await notify(100, false)).status, 400)
+  assert.equal((await notify(2490, false)).status, 400)
   assert.equal((await notify(1)).status, 400)
-  assert.equal((await notify(100)).status, 200)
-  assert.equal((await notify(100)).status, 200)
+  assert.equal((await notify(2490)).status, 200)
+  assert.equal((await notify(2490)).status, 200)
   assert.equal((await (await post('/status', headers)).json()).paid, true)
   assert.equal(
     (await (await post('admin/orders', admin)).json()).totals.revenue,
-    100,
+    2490,
   )
 })
 
@@ -245,7 +245,7 @@ test('Pix rejeita retorno de produção e detecta expiração', async (t) => {
   const charge = {
     id: 'pix_char_test',
     devMode: false,
-    amount: 100,
+    amount: 2490,
     status: 'PENDING',
     brCode: 'test',
     brCodeBase64: 'test',
@@ -265,11 +265,23 @@ test('Pix rejeita retorno de produção e detecta expiração', async (t) => {
 })
 
 
-test('preço temporário público exige janela de teste válida e fecha automaticamente',()=>{
+test('preço normal exige abertura pública; R$ 1 exige uma janela de teste válida',()=>{
   const origin='https://example.org'
   const env={PUBLIC_ORIGIN:origin,STRIPE_LIVE_KEY:'rk_live_fixture',STRIPE_LIVE_WEBHOOK_SECRET:'whsec_fixture',INFINITEPAY_API_KEY:'inchk_fixture',INFINITEPAY_HANDLE:'fixture',RESEND_API_KEY:'fixture',EMAIL_FROM:'noel@example.org',PAYMENTS_PUBLIC_OPEN:'true'}
-  assert.deepEqual(paymentConfig(env,origin),{cardReady:true,pixReady:true,card:false,pix:false})
-  assert.equal(paymentConfig({...env,PAYMENTS_TEST_UNTIL:String(Date.now()-1000)},origin).pix,false)
-  assert.deepEqual(paymentConfig({...env,PAYMENTS_TEST_UNTIL:String(Date.now()+1800000)},origin),{cardReady:true,pixReady:true,card:true,pix:true})
-  assert.equal(paymentConfig({...env,PAYMENTS_TEST_UNTIL:String(Date.now()+1800000)},'https://preview.example.org').card,false)
+  const ready={cardReady:true,pixReady:true,card:true,pix:true}, closed={cardReady:true,pixReady:true,card:false,pix:false}
+  assert.deepEqual(paymentConfig(env,origin),ready)
+  assert.deepEqual(paymentConfig({...env,PAYMENTS_PUBLIC_OPEN:'false',PAYMENTS_TEST_UNTIL:String(Date.now()+1800000)},origin),closed)
+  assert.deepEqual(paymentConfig(env,origin,100),closed)
+  assert.deepEqual(paymentConfig({...env,PAYMENTS_TEST_UNTIL:String(Date.now()-1000)},origin,100),closed)
+  assert.deepEqual(paymentConfig({...env,PAYMENTS_TEST_UNTIL:String(Date.now()+1800000)},origin,100),ready)
+  assert.equal(paymentConfig(env,'https://preview.example.org').card,false)
+})
+test('checkout público rejeita página com preço antigo antes de criar cobrança', async()=>{
+  const origin='https://example.org'
+  const env={PUBLIC_ORIGIN:origin,STRIPE_LIVE_KEY:'rk_live_fixture',STRIPE_LIVE_WEBHOOK_SECRET:'whsec_fixture',INFINITEPAY_API_KEY:'inchk_fixture',INFINITEPAY_HANDLE:'fixture',RESEND_API_KEY:'fixture',EMAIL_FROM:'noel@example.org',PAYMENTS_PUBLIC_OPEN:'true'}
+  for(const path of ['/api/checkout','/api/pix']){
+    const response=await livePayment(new Request(origin+path,{method:'POST',headers:{origin,'x-checkout-amount':'100'}}),env,path)
+    assert.equal(response.status,409)
+    assert.deepEqual(await response.json(),{error:'price_changed'})
+  }
 })

@@ -17,7 +17,7 @@ function productionOrigin(env) {
     return u.protocol === 'https:' && u.pathname==='/' && !u.search && !u.hash && !u.username && !u.password ? u.origin : ''
   } catch { return '' }
 }
-export function paymentConfig(env, origin) {
+export function paymentConfig(env, origin, saleAmount=amount) {
   const production = !!productionOrigin(env) && productionOrigin(env)===origin
   const cardReady = production && /^(rk|sk)_live_\S+$/.test(env.STRIPE_LIVE_KEY||'') && /^whsec_\S+$/.test(env.STRIPE_LIVE_WEBHOOK_SECRET||'')
   const pixReady = production && infiniteReady(env)
@@ -25,7 +25,7 @@ export function paymentConfig(env, origin) {
   // A temporary R$ 1 sale must never remain publicly open indefinitely.
   // The normal public launch switch is ignored at the test price.
   const testUntil = Number(env.PAYMENTS_TEST_UNTIL||0)
-  const open = emailReady && (amount===100
+  const open = emailReady && (saleAmount===100
     ? Number.isSafeInteger(testUntil) && Date.now()<testUntil
     : env.PAYMENTS_PUBLIC_OPEN==='true')
   return { cardReady, pixReady, card:open&&cardReady, pix:open&&pixReady }
@@ -158,6 +158,8 @@ async function create(req,env,method,test=false) {
   const config=paymentConfig(env,new URL(req.url).origin)
   if(!origin||req.headers.get('origin')!==origin)return fail(403,'origin')
   if(!(method==='stripe'?(test?config.cardReady:config.card):(test?config.pixReady:config.pix)))return fail(503,'configuration')
+  // Reject stale browser bundles rather than silently charging a new price.
+  if(!test&&req.headers.get('x-checkout-amount')!==String(amount))return fail(409,'price_changed')
   const id=req.headers.get('x-order-id')
   if(!orderId.test(id||''))return fail(400,'order')
   let details
