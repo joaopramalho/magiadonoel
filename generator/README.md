@@ -113,3 +113,9 @@ Use BuildKit. Em redes com CA própria, o build aceita o segredo opcional `--sec
 ## Pendências para venda
 
 Os arquivos sincronizados do exemplo e da despedida exibem a marca Sync. Obtenha os originais licenciados e confirme também os direitos dos demais vídeos, vozes, trilha e efeitos. O vídeo intro_mock.mp4 só é usado no mock de Miguel com sincronização ativada. Faltam as credenciais, valores, domínio de download e parâmetros exatos da voz de produção. Valide o lançamento automático, VideoToolbox e reprodução em iPhone e Android reais. O desenvolvimento e os testes locais foram feitos em Linux.
+
+### Reutilização por cena e por filme
+
+As falas da abertura, livro e elfos são independentes e ficam no Mac e no R2 privado. O nome falado normaliza caixa alta e baixa, espaços e Unicode. Acentos, pronúncia, voz, modelo e o conteúdo de cada fala diferenciam as entradas. A grafia do pedido continua na tela. A carta e a despedida usam os arquivos fixos.
+
+O cache local em cache/films guarda até dez MP4 com a mesma retenção do gerador. A chave inclui a personalização completa sem o número do pedido, as trilhas, as legendas, os materiais e o renderizador. A integridade é verificada antes do uso. Cada pedido recebe sua própria cópia e autorização de acesso. O campo film_hit indica se o gerador evitou a renderização. Os contadores hits e misses continuam medindo as partes.

@@ -1,3 +1,4 @@
+import { dispatchMail, retryMail, resendMail, recipient } from './video-mail.mjs'
 import { onRequestGet } from './functions/api/health.js'
 import { line } from './form.mjs'
 import { paymentHandler } from './payments.mjs'
@@ -136,7 +137,7 @@ function payload(row) {
   return { ...input.parse(details), order_id: row.id, locale: 'pt-BR' }
 }
 
-async function admin(req, env, path) {
+async function admin(req, env, path, ctx) {
   if (!authorized(req, env.ADMIN_TOKEN)) return error(401)
   const db = (q, ...args) => sql(env, q, ...args)
   const now = Date.now()
@@ -147,7 +148,7 @@ async function admin(req, env, path) {
         now,
       ),
       db(
-        `SELECT o.id,o.created,o.method,o.amount,o.status,j.stage,j.started,j.ended,j.reason,j.metrics,j.attempt FROM orders o LEFT JOIN jobs j ON o.id=j.id WHERE o.expires>? ORDER BY created DESC LIMIT 200`,
+        `SELECT o.id,o.created,o.method,o.amount,o.status,j.stage,j.started,j.ended,j.reason,j.metrics,j.attempt,m.state mail_state,m.reason mail_reason,m.attempts mail_attempts FROM orders o LEFT JOIN jobs j ON o.id=j.id LEFT JOIN video_mail m ON m.job=o.id WHERE o.expires>? ORDER BY created DESC LIMIT 200`,
         now,
       ),
       db(
@@ -177,6 +178,11 @@ async function admin(req, env, path) {
     ).run()
     return json({ id }, 201)
   }
+  if (path === '/api/admin/resend') {
+    if (!await resendMail(env, data.id)) return error(409)
+    ctx.waitUntil(dispatchMail(env, data.id))
+    return json({ queued: true })
+  }
   if (path === '/api/admin/retry') {
     const job = await db(
       `UPDATE jobs SET stage='queued',available=0,reason=NULL,ended=NULL,lease=NULL,until_ms=NULL WHERE id=? AND stage IN ('failed','manual_review','ready') AND id IN (SELECT id FROM orders WHERE (paid IS NOT NULL OR authorized_test=1) AND expires>?) RETURNING id`,
@@ -188,7 +194,7 @@ async function admin(req, env, path) {
   if (path === '/api/admin/link') return link(env, data.id)
   return error(404)
 }
-async function link(env, id) {
+async function link(env, id, extra = {}) {
   const token = random()
   const expires =
     Date.now() + Math.max(1, Number(env.LINK_HOURS) || 48) * 3600000
@@ -201,7 +207,7 @@ async function link(env, id) {
     Date.now(),
   ).first()
   return row
-    ? json({ url: '/api/watch/' + token, expires: row.expires })
+    ? json({ url: '/api/watch/' + token, expires: row.expires, ...extra })
     : error(404)
 }
 async function watch(req, env, path) {
@@ -244,13 +250,14 @@ async function delivery(req, env) {
   if (req.headers.get('origin') !== new URL(req.url).origin) return error(403)
   const row = await sql(
     env,
-    `SELECT j.id,j.stage,j.reason FROM orders o JOIN jobs j ON o.id=j.id WHERE o.id=? AND session=? AND paid IS NOT NULL AND o.expires>?`,
+    `SELECT j.id,j.stage,j.reason,o.details,o.paid,o.live_payment,o.authorized_test,m.state mail_state FROM orders o JOIN jobs j ON o.id=j.id LEFT JOIN video_mail m ON m.job=j.id WHERE o.id=? AND session=? AND paid IS NOT NULL AND o.expires>?`,
     req.headers.get('x-order-id'),
     req.headers.get('x-session-id'),
     Date.now(),
   ).first()
   if (!row) return error(404)
-  return row.stage === 'ready' ? link(env, row.id) : json({ stage: row.stage })
+  const mail = recipient(env, row) ? (row.mail_state || 'pending') : 'disabled'
+  return row.stage === 'ready' ? link(env, row.id, { mail }) : json({ stage: row.stage, mail })
 }
 
 const metrics = z
@@ -264,9 +271,10 @@ const metrics = z
     brl: z.number().nonnegative(),
     runtime: z.number().optional(),
     mock: z.boolean().optional(),
+    film_hit: z.boolean().optional(),
   })
   .partial()
-async function internal(req, env, path) {
+async function internal(req, env, path, ctx) {
   if (!authorized(req, env.GENERATOR_TOKEN))
     return error((await allowed(req, env, 'internal', 15)) ? 401 : 429)
   const db = (q, ...args) => sql(env, q, ...args)
@@ -394,12 +402,14 @@ async function internal(req, env, path) {
   if (action === 'complete') {
     if (row.stage !== 'uploading' || !(await env.VIDEOS.head(finalKey)))
       return error(409)
-    return change(
+    const completed = await change(
       "stage='ready',object_key=?,metrics=?,ended=?,lease=NULL,until_ms=NULL",
       finalKey,
       stats,
       now,
     )
+    if (completed.ok) ctx.waitUntil(dispatchMail(env, id))
+    return completed
   }
   if (action === 'fail') {
     const reason = z
@@ -458,7 +468,7 @@ async function payments(req, env, path) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname
     try {
       if (path === '/api') return error(404)
@@ -471,7 +481,7 @@ export default {
       }
       if (!path.startsWith('/api/')) return env.ASSETS.fetch(req)
       if (path.startsWith('/api/internal/'))
-        return await internal(req, env, path)
+        return await internal(req, env, path, ctx)
       if (
         path.startsWith('/api/watch/') &&
         ['GET', 'HEAD'].includes(req.method)
@@ -489,7 +499,7 @@ export default {
         ))
       )
         return error(429)
-      if (path.startsWith('/api/admin/')) return await admin(req, env, path)
+      if (path.startsWith('/api/admin/')) return await admin(req, env, path, ctx)
       if (path === '/api/delivery') return await delivery(req, env)
       if (
         ['/api/checkout', '/api/pix'].includes(path) &&
@@ -507,7 +517,8 @@ export default {
       )
     }
   },
-  async scheduled(_, env) {
+  async scheduled(event, env) {
+    if (event.cron === '*/5 * * * *') return retryMail(env)
     const now = Date.now()
     const expired = await sql(
       env,

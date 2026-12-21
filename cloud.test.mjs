@@ -43,7 +43,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
   )
   t.after(() => mf.dispose())
   const db = await mf.getD1Database('DB')
-  const migrations = readFileSync('migrations/0001_orders.sql', 'utf8').replace(
+  const migrations = (readFileSync('migrations/0001_orders.sql', 'utf8') + '\n' + readFileSync('migrations/0002_video_email.sql', 'utf8')).replace(
     /BEGIN[\s\S]*?END;/g,
     (s) => s.replaceAll(';', '~') + ';',
   )
@@ -176,6 +176,11 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
     )
     for (let i = 0; i < 2; i++)
       assert.equal((await act('complete')).status, 200)
+  })
+  await t.test('uma entrega por conclusão, mesmo sem cliente consultando', async () => {
+    const rows = await db.prepare('SELECT job FROM video_mail').all()
+    assert.deepEqual(rows.results, [{job:id}])
+    assert.equal((await request('admin/resend', admin, {id})).status,409)
   })
   await t.test('acesso restrito, range e expiração', async () => {
     assert.equal(
