@@ -122,3 +122,70 @@ textarea{display:block;font:inherit;color:inherit;background:white;width:100%;pa
 .legal-page{max-width:850px;padding-block:44px 68px}.legal-page h1{margin:20px 0 10px}.legal-back{color:var(--green);justify-content:flex-start;font-size:.9rem}.legal-copy{text-align:left}.legal-copy .legal-date{font-size:.86rem;color:#675b4f;margin-bottom:25px}.legal-copy section{margin:26px 0}.legal-copy h3{font:700 1.12rem/1.4 'DM Sans',sans-serif;letter-spacing:-.02em}.legal-copy p{line-height:1.7;margin:8px 0;font-size:.98rem;overflow-wrap:anywhere}.legal-page nav{display:flex;flex-wrap:wrap;gap:15px;margin-top:35px;border-top:1px solid var(--line);padding-top:20px;color:var(--green)}.legal-page nav a{font-size:.9rem}.seller-details{display:block!important;line-height:1.75;max-width:680px;margin:16px auto;padding:0 12px;font-size:.78rem;text-align:center}.seller-details a{font-size:inherit;display:inline}
 @media print{.legal-back,.legal-page nav,.legal-copy .outline{display:none}.legal-page{width:100%;padding:0;color:black}.legal-copy p{font-size:11pt}}
 footer div a{font-size:.88rem;padding:12px;min-height:44px}footer div a:hover{color:#fff4dd;text-decoration:underline}
+
+
+/* Vitrine: exemplo real e ações fáceis de reconhecer, principalmente no celular. */
+.hero{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:0 clamp(36px,6vw,92px);max-width:1100px}
+.hero .headline{align-self:end}
+.hero h1{font-size:clamp(2.4rem,4.25vw,3.6rem);max-width:570px}
+.hero .headline p{font-size:1.14rem;line-height:1.6;max-width:530px}
+.hero .offer{width:100%;max-width:460px}
+.hero .primary{font-size:1.15rem;min-height:64px}
+.hero .price strong{font-size:2.4rem}
+.hero-trust{display:grid;gap:8px;margin:16px 0 10px;text-align:left;font-size:1rem;color:var(--green)}
+.hero-trust span{display:flex;align-items:center;gap:9px}
+.hero-trust svg{color:var(--green)}
+.hero .promise{text-align:left;font-size:.93rem}
+.launch-status{font-size:.92rem;color:#655348;margin:8px 0 0}
+.hero-help{display:inline-flex;min-height:44px;text-decoration:underline;text-underline-offset:3px;font-size:.95rem;color:var(--green)}
+.sample-card{width:100%;max-width:365px;justify-self:center;height:auto;aspect-ratio:9/12;min-height:0;overflow:hidden;border:1px solid #bda77e;background:#21130c}
+.sample-card img{object-position:center 24%}
+.sample-card:before{background:linear-gradient(transparent 45%,#170b06e8 91%)}
+.sample-card:after{display:none}
+.sample-card .watch{bottom:6%;left:12px;right:12px;gap:16px;color:#fff}
+.sample-card .watch i{height:66px;width:66px}
+.sample-card .watch b{display:block;font-size:1.25rem;color:#fff;line-height:1.25;text-shadow:0 1px 4px #220e04}
+.sample-card .watch small{display:block;color:#fff;margin:5px 0 0;font-size:.94rem;font-weight:500}
+.personalize{display:grid;grid-template-columns:1fr 1fr;gap:clamp(26px,5vw,70px);align-items:center;padding-block:58px}
+.personalize p{font-size:1.05rem;line-height:1.55}
+.personalize .outline{min-height:56px;color:var(--green)}
+.personal-list{background:#fffdf7;border:1px solid #d3bf9b;border-radius:18px;padding:25px}
+.personal-list p{display:flex;align-items:flex-start;gap:10px;margin:14px 0;color:#41342d}
+.personal-list p svg,.purchase-trust svg{color:var(--green)}
+.personal-list .primary{width:100%;margin-top:8px}
+.pricing .purchase-trust{font-size:1rem;color:var(--green);margin:20px 0 0}
+.pricing .hero-help{margin:auto}
+.faq summary{font-size:1.06rem;line-height:1.4;min-height:60px}
+.faq details p{font-size:1rem;line-height:1.6}
+dialog:has(.sample-player){width:min(485px,94%);max-height:94dvh;overflow:auto}
+dialog:has(.sample-player) article{padding:22px}
+.sample-player{background:#23160e;border-radius:12px}
+.sample-player video{width:100%;height:min(54svh,480px);max-height:54svh;object-fit:contain}
+.sample-note{line-height:1.4;margin:13px 0;color:#41342d}
+@media(max-width:800px){
+.hero{display:flex;gap:0;padding:23px 0 31px}
+.hero .headline{display:contents}
+.hero h1{font-size:clamp(1.95rem,7.7vw,2.65rem);margin:12px 0 10px;line-height:1.13}
+.hero .headline p{order:0;font-size:1.03rem;line-height:1.45;margin:0 0 10px}
+.hero .offer{order:1;max-width:100%}
+.hero .price{margin:8px 0 12px}
+.hero .price strong{font-size:2rem}
+.hero .primary{min-height:60px;font-size:1.1rem}
+.hero-trust{justify-content:center;text-align:left;gap:6px;margin:14px 0 9px;font-size:.97rem}
+.hero .promise{text-align:center;font-size:.93rem}
+.launch-status{margin-top:7px}
+.hero-help{font-size:.93rem}
+.sample-card{order:2;max-width:none;margin-top:8px;display:grid;grid-template-columns:44% 56%;aspect-ratio:auto;min-height:178px;text-align:left;border-radius:15px;background:#fffdf8;border:1px solid #bead8c;box-shadow:0 6px 16px #64290516}
+.sample-card img{position:absolute;inset:0 auto 0 0;width:44%;height:100%;border-radius:0;object-position:center 22%}
+.sample-card:before{display:none}
+.sample-card .watch{position:relative;grid-column:2;inset:auto;align-content:center;justify-items:center;text-align:center;gap:10px;padding:16px 10px;color:var(--green)}
+.sample-card .watch i{height:48px;width:48px;background:var(--red);color:white;outline:1px solid var(--red);outline-offset:3px}
+.sample-card .watch b{color:var(--green);font-size:1.13rem;text-shadow:none}
+.sample-card .watch small{font-size:.92rem;color:#55463c;text-shadow:none}
+.personalize{grid-template-columns:1fr;gap:22px;padding-block:38px}
+.personalize .outline{width:100%}
+.personal-list{padding:19px}
+.pricing .purchase-trust{justify-content:center}
+dialog:has(.sample-player) article{padding:17px}
+.sample-player video{height:min(54svh,440px)}
+}
