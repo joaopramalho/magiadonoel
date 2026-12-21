@@ -59,9 +59,12 @@ class Ledger:
         self.guard()
         s = self.cfg
         s.check_paid()
-        if s.mock:
+        if s.mock or (seconds and not s.enable_lipsync):
             raise Review("paid_disabled")
         cost = chars * s.usd_per_1000_chars / 1000 + seconds * s.usd_per_sync_second
+        # Reserve the maximum per intro, even when the estimate is lower.
+        if seconds and s.lipsync_provider == "varg":
+            cost = s.varg_max_credits / 100
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             prev = self.db.execute(
@@ -91,6 +94,13 @@ class Ledger:
                 (time.time(), self.order, key, chars, seconds, cost),
             )
             return row.lastrowid, None
+
+    def release_unsubmitted(self, row):
+        with self.db:
+            self.db.execute(
+                "DELETE FROM spend WHERE id=? AND oid=? AND status='started' AND external IS NULL",
+                (row, self.order),
+            )
 
     def set(self, row, status, external=None):
         with self.db:

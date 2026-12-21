@@ -39,9 +39,24 @@ Abra [o painel local](http://127.0.0.1:8787/admin), entre com o valor de `ADMIN_
 
 A API valida o formulário, fixa o valor no servidor e reserva um UUID. Somente a confirmação do gateway verificada no backend ou um teste administrativo gera um job via trigger. A fila fornece apenas os dados da personalização. O Mac consulta `/api/internal/jobs/claim` com Bearer, renova a concessão de 120 s a cada 25 s e registra etapas e custos. Uma única atualização SQL reserva um pedido por vez. O upload envia SHA-256, usa uma chave por tentativa e o servidor confere o objeto antes de concluir. Falhas transitórias entram em espera exponencial e a terceira falha registrada pede intervenção. Um processo que perdeu a concessão não pode concluir outro job.
 
-O cliente acompanha a produção com as credenciais da sessão em `POST /api/delivery`. Ao concluir, o servidor emite um link temporário com token aleatório e guarda seu hash. O player suporta HTTP Range. O link também dá acesso ao download e pode ser compartilhado pelo WhatsApp. **Quem receber o link poderá assistir.** A retomada em Meu pedido requer a mesma aba com sessionStorage. Não há envio por e-mail. A tabela do painel traz os últimos 200 pedidos e até 600 tentativas recentes.
+O cliente acompanha a produção com as credenciais da sessão em `POST /api/delivery`. Ao concluir, o servidor emite um link temporário com token aleatório e guarda seu hash. O player suporta HTTP Range. O link também dá acesso ao download e pode ser compartilhado pelo WhatsApp. **Quem receber o link poderá assistir.** A retomada em Meu pedido requer a mesma aba com sessionStorage. A entrega por e-mail usa uma fila independente do navegador. A tabela do painel traz os últimos 200 pedidos e até 600 tentativas recentes.
 
 Por padrão `LINK_HOURS=48` e `RETENTION_DAYS=7` em `wrangler.jsonc`. O acesso expira no máximo junto com o pedido. O cron horário remove links, pedidos (inclusive dados financeiros e histórico), limites vencidos e até 500 objetos expirados por rodada. O prazo dos arquivos conta a partir do upload. Configure também uma regra de ciclo de vida no R2 para objetos órfãos. Mantenha o bucket privado, sem domínio público. Desative ou filtre logs que possam gravar URLs de reprodução, cabeçalhos, corpos ou dados de menores. O histórico de receita do painel é limitado à retenção.
+
+## Entrega por e-mail
+
+Antes de publicar, aplique as migrações de D1 (incluindo 0002_video_email.sql) com `npx wrangler d1 migrations apply DB --remote`. Para um banco novo local, rode `npm run cloud:db`.
+
+Configure os secrets do Worker via painel ou com `npx wrangler secret put NOME` por variável. Mantenha os valores fora do Git e das builds de preview.
+
+- RESEND_API_KEY é uma chave de envio do Resend.
+- EMAIL_FROM é um endereço de um domínio verificado, sem nome de exibição.
+- PUBLIC_ORIGIN é a origem HTTPS do site sem barra final, como https://magiadonoel.ramalhojoao2003.workers.dev.
+- EMAIL_TEST_TO é uma caixa de teste sob seu controle. Use dados fictícios. Os pedidos do painel vão para esse endereço e o checkout simulado só envia quando o e-mail informado coincide com ele. Remova esse secret para desativar envios de teste.
+
+A tela acompanha a produção a cada cinco segundos. Quando o MP4 está no R2, a transição para ready inclui uma tarefa de e-mail na mesma transação. O Worker despacha o link em segundo plano. Um cron a cada cinco minutos recupera tentativas interrompidas ou falhas transitórias, com até seis tentativas e a mesma chave de idempotência. O link por e-mail expira com o pedido (por padrão sete dias desde a criação). Desative rastreamento de cliques no Resend para preservar os links privados. Aceito pelo Resend não confirma chegada à caixa de entrada. Em /admin, reenviar emite um novo link sem gerar o filme novamente. Links anteriores seguem válidos até a expiração.
+
+O checkout ainda é de teste. Ao homologar pagamentos reais, o servidor deverá definir live_payment=1 na mesma atualização que confirma paid, somente após verificar o pagamento de produção. Nunca aceite essa informação do navegador. A migração não envia mensagens retroativas.
 
 ## Configurar pagamentos e notificações de teste
 
@@ -60,3 +75,7 @@ Opcional. Configure `VITE_META_PIXEL_ID` com um pixel de teste separado e refaç
 2. Em ambiente de homologação autorizado, confira os recursos já configurados no Wrangler com GET /api/health e confirme que o bucket é privado. Mantenha os bindings DB e VIDEOS. Configure secrets do Worker para ADMIN_TOKEN, GENERATOR_TOKEN e gateways de teste. Nunca use prefixo VITE_ em segredos. Configure o endereço HTTPS no Mac e aplique as migrations remotas apenas com autorização.
 3. Confira limites de CPU, requisições, operações R2 e gravações D1 no plano disponível. Teste a fila, expiração, custos e reprodução em aparelhos reais. Proteja o painel também com Cloudflare Access se disponível.
 4. A versão atual recusa pagamentos Stripe live e verifica Pix devMode. Uma versão para vendas exige habilitação específica, homologação dos gateways reais, revisão da comunicação de teste, conciliação e estornos. Não troque apenas as chaves.
+
+### Cartinha de entrega
+
+A capa pública `/cartinha-noel.jpg` usa a arte da página inicial. Apenas o primeiro nome entra no corpo do e-mail, inclusive na versão em texto. O assunto, a imagem e as URLs não incluem o nome. O link para dúvidas aparece sempre. Para mostrar também o contato direto, configure `SUPPORT_EMAIL` com uma caixa que receba mensagens. O remetente continua definido por `EMAIL_FROM`.

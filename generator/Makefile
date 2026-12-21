@@ -15,3 +15,7 @@ generate:
 	$(PY) -m src.cli generate --input "$(INPUT)"
 worker:
 	$(PY) -m src.cli worker
+
+.PHONY: varg-quote
+varg-quote:
+	$(PY) -m src.varg

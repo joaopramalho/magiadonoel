@@ -66,7 +66,11 @@ class Settings(BaseSettings):
     speed: float = Field(1, ge=0.7, le=1.2)
     language: Literal["pt"] = "pt"
     output_format: str = Field("mp3_44100_128", pattern=r"^mp3_\d+_\d+$")
-    lipsync_provider: Literal["sync"] = "sync"
+    enable_lipsync: bool = False
+    lipsync_provider: Literal["sync", "varg"] = "sync"
+    varg_api_key: SecretStr = SecretStr("")
+    varg_download_hosts: str = "s3.varg.ai"
+    varg_max_credits: int = Field(50, gt=0)
     sync_api_key: SecretStr = SecretStr("")
     sync_model: Literal["lipsync-2"] = "lipsync-2"
     sync_download_hosts: str = ""
@@ -96,26 +100,33 @@ class Settings(BaseSettings):
             self.generation_mode == "worker" and not self.allow_paid_api_calls
         )
 
-    def check_paid(self):
+    def paid_issues(self):
+        """Share validation with doctor without exposing configuration values."""
         if self.mock:
-            return
-        if not self.allow_paid_api_calls or not all(
-            [
-                self.elevenlabs_api_key,
-                self.sync_api_key,
-                self.sync_download_hosts,
-                re.fullmatch(r"[\w-]+", self.elevenlabs_voice_id),
-            ]
-        ):
-            raise Review("paid_disabled")
-        if (
-            min(
-                self.max_cost_per_order_usd,
-                self.max_daily_cost_usd,
-                self.usd_per_1000_chars,
-                self.usd_per_sync_second,
-                self.brl_per_usd,
-            )
-            <= 0
-        ):
-            raise Review("budget")
+            return {}
+        issues = {}
+        if not self.allow_paid_api_calls:
+            issues["ALLOW_PAID_API_CALLS deve ser true"] = "paid_disabled"
+        keys = ["elevenlabs_api_key"]
+        if self.enable_lipsync:
+            keys.append(self.lipsync_provider + "_api_key")
+        for name in keys:
+            if not getattr(self, name).get_secret_value().strip():
+                issues[name.upper() + " ausente"] = "paid_disabled"
+        hosts = self.lipsync_provider + "_download_hosts"
+        if self.enable_lipsync and not getattr(self, hosts).strip():
+            issues[hosts.upper() + " ausente"] = "paid_disabled"
+        if not re.fullmatch(r"[\w-]+", self.elevenlabs_voice_id):
+            issues["ELEVENLABS_VOICE_ID ausente ou inválido"] = "paid_disabled"
+        prices = ["max_cost_per_order_usd", "max_daily_cost_usd", "usd_per_1000_chars", "brl_per_usd"]
+        if self.enable_lipsync and self.lipsync_provider == "sync":
+            prices.append("usd_per_sync_second")
+        for name in prices:
+            if getattr(self, name) <= 0:
+                issues[name.upper() + " deve ser maior que zero"] = "budget"
+        return issues
+
+    def check_paid(self):
+        issues = self.paid_issues()
+        if issues:
+            raise Review(next(iter(issues.values())))

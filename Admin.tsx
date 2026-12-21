@@ -6,6 +6,9 @@ type Row = {
   created: number
   method: string
   status: string
+  mail_state?: string
+  mail_reason?: string
+  mail_attempts?: number
   stage?: string
   started: number
   ended: number
@@ -19,6 +22,7 @@ type Row = {
     chars: number
     seconds: number
     calls: number
+    film_hit?: boolean
     mock: boolean
   }
   amount: number
@@ -30,6 +34,10 @@ type Dashboard = {
 }
 const money = (value: number) =>
   (value / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const mailLabels: Record<string,string> = {
+  pending:'Na fila', sending:'Enviando', accepted:'Aceito pelo Resend',
+  failed:'Falhou', disabled:'Envio desativado ou endereço de teste não autorizado',
+}
 const states = {
   test: 'Teste',
   paid: 'Pago',
@@ -67,7 +75,7 @@ export function Admin() {
       if (result.url) show(result.url)
       else {
         show('')
-        say('Pedido colocado na fila.')
+        say(path === 'resend' ? 'Reenvio solicitado.' : 'Pedido colocado na fila.')
         await update()
       }
     } catch {
@@ -328,6 +336,7 @@ export function Admin() {
                           US$ {r.metrics.usd?.toFixed(4)} ·{' '}
                           {money(r.metrics.brl * 100)}
                           <br />
+                          {r.metrics.film_hit && <>Vídeo reutilizado<br /></>}
                           Cache {r.metrics.hits} acertos / {r.metrics.misses}{' '}
                           faltas
                           <br />
@@ -338,6 +347,16 @@ export function Admin() {
                       )}
                     </td>
                     <td>
+                      {r.stage === 'ready' && r.mail_state && (
+                        <div>
+                          E-mail · {mailLabels[r.mail_state]} {r.mail_reason?.startsWith('http_') && r.mail_reason}
+                          {['accepted','failed','disabled'].includes(r.mail_state) &&
+                            <button className="link" disabled={busy} onClick={() => {
+                              if (confirm('Enviar o link privado novamente ao destinatário autorizado?'))
+                                action('resend', { id:r.id })
+                            }}>Reenviar e-mail</button>}
+                        </div>
+                      )}
                       {r.stage === 'ready' && (
                         <button
                           className="outline"

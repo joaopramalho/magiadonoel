@@ -28,6 +28,7 @@ function DeliveryPlayer({url}:{url:string}){
  </div>
 }
 function App(){
+const [mail,setMail]=useState('disabled')
 const [n,page]=useState(0),[d,data]=useState(blank),[modal,open]=useState(location.hash==='#exemplo'?'Assistir exemplo':''),[method,pick]=useState(recover()?.method||'Pix'),[msg,tell]=useState(''),[edit,editing]=useState(false),[delivery,setDelivery]=useState({url:'',expires:0}),[stage,setStage]=useState('queued'),[playing,play]=useState(false)
 const title=useRef<HTMLHeadingElement>(null),sound=useRef<HTMLAudioElement|null>(null)
 const saved=recover(),pix=method==='Pix',support='Atendimento',shared=delivery.url?new URL(delivery.url,location.origin).href:''
@@ -98,6 +99,7 @@ if(n===12||n===13){
     try{
       const result=await deliveryStatus()
       if(!live)return
+      setMail(result.mail || 'disabled')
       if(result.url){
         setDelivery(result)
         go(14)
@@ -159,7 +161,7 @@ return <>
 <main className={"flow step"+n} key={n}>
 {(n<=9||[11,16,17].includes(n))&&<button className="back" onClick={back}><ChevronLeft size={20}/>Voltar</button>}
 {n<=7?<><small>{edit?'Editar resposta':n+' de 7 · '+phases[n]}</small><progress aria-label="Progresso da personalização" value={n} max={7}/></>:<Divider/>}
-{n>=8&&n<=16&&<small>Simulação • Sem cobrança ou envio real</small>}
+{n>=8&&n<=16&&<small>Simulação • Sem cobrança</small>}
 <h1 ref={title} tabIndex={-1}>{labels[n]}</h1>
 {n===1&&<><p className="hint">Vídeo para uma criança · {price}<br/>Simulação sem cobrança.</p>{choices('recipient',recipients)}</>}
 {n===2&&<><p>Use só o primeiro nome ou apelido. Para testar, escolha um nome fictício.</p>{input('name','Primeiro nome','Ex.: Miguel')}{input('say','Como se pronuncia? (opcional)','Ex.: Mi-guél')}</>}
@@ -184,7 +186,7 @@ return <>
 </>}
 {n===5&&<>{input('wish','Desejo de Natal (opcional)','Ex.: uma bicicleta')}<div className="chips">{wishes.map(w=><button key={w} aria-pressed={d.wish===w} onClick={()=>set('wish',d.wish===w?'':w)}>{w}</button>)}</div><p>A mensagem fala do sonho sem prometer o presente.</p></>}
 {n===6&&<><p>Confira o nome e a idade. Para mudar um detalhe, toque em Editar abaixo da carta.</p><div className="letter">{letter(d)}<b>Papai Noel</b></div><button className="outline" onClick={listen}><Volume2/>{playing?'Parar leitura':'Ouvir exemplo da carta'}</button><button className="link" onClick={()=>open('Assistir exemplo')}>Assistir ao vídeo de exemplo</button>{review.map((v,i)=><div className="row" key={i}><span>{['Para','Nome','Idade','Conquista','Desejo'][i]} · {v}</span><button aria-label={["Editar destinatário","Editar nome","Editar idade","Editar conquista","Editar desejo"][i]} onClick={()=>{editing(true);go(i+1)}}>Editar</button></div>)}<h3>{price} · Pagamento único</h3></>}
-{n===7&&<><p>O e-mail é do adulto que vai receber o vídeo. Use dados fictícios neste teste. Não enviaremos e-mail.</p>{input('adult','Seu primeiro nome')}{input('email','Seu e-mail para entrega','voce@exemplo.com')}<label><input type="checkbox" checked={d.auth} onChange={e=>set('auth',e.target.checked)}/>Sou adulto e tenho autorização para fornecer as informações da criança.</label><label><input type="checkbox" checked={d.terms} onChange={e=>set('terms',e.target.checked)}/>Li e aceito os Termos de Uso.</label>{['Termos de Uso','Política de Privacidade'].map(s=><button className="link" key={s} onClick={()=>open(s)}>{s}</button>)}</>}
+{n===7&&<><p>Informe o e-mail do adulto que receberá o vídeo. Nesta simulação, somente o endereço autorizado para testes recebe o link.</p>{input('adult','Seu primeiro nome')}{input('email','Seu e-mail para entrega','voce@exemplo.com')}<label><input type="checkbox" checked={d.auth} onChange={e=>set('auth',e.target.checked)}/>Sou adulto e tenho autorização para fornecer as informações da criança.</label><label><input type="checkbox" checked={d.terms} onChange={e=>set('terms',e.target.checked)}/>Li e aceito os Termos de Uso.</label>{['Termos de Uso','Política de Privacidade'].map(s=><button className="link" key={s} onClick={()=>open(s)}>{s}</button>)}</>}
 {n===8&&<>{summary}<button className="link" onClick={()=>go(d.name&&d.email?6:1)}>Editar pedido</button><h3>Escolha a forma de pagamento</h3><div className="options">{['Pix','Cartão de crédito'].map((v,i)=><button key={v} disabled={busy} aria-pressed={method===v} onClick={()=>{if(v!==method)clearCheckout();pick(v);track('PaymentMethodSelected')}}>{i?<CreditCard/>:<QrCode/>}{v}</button>)}</div><p>{pix?'Pix de teste da AbacatePay. Não faça uma transferência.':'Use apenas dados de teste na Stripe.'}</p>
 <button className="primary" disabled={busy} onClick={checkout}>{busy?'Aguarde…':!d.email?'Preencher pedido':pix?'Gerar Pix de teste':'Continuar na Stripe (teste)'}</button></>}
 {n===9&&qr&&<>
@@ -200,12 +202,13 @@ return <>
 {(n===12||n===13)&&<div role="status">
 <Snowflake className="spin" size={56}/>
 <p>{stages[stage]?.[1]}</p><progress value={stages[stage]?.[0]||0} max={100}/>
-<p>A produção continua em segundo plano. Volte em Meu pedido nesta mesma aba.</p>
+<p>{mail==='disabled'?'A produção continua em segundo plano. Acompanhe em Meu pedido nesta mesma aba.':'O vídeo vai aparecer aqui assim que ficar pronto. Você também receberá um link por e-mail, mesmo se fechar a página.'}</p>
 </div>}
 {(n===11||n===16)&&<><p>Nenhum valor foi cobrado.</p>{n===11&&action('Consultar pagamento',()=>go(pix&&currentPix()?9:10))}{action(n===16?'Gerar novo Pix de teste':'Tentar novamente',()=>{clearCheckout();go(d.email?8:1)},true)}</>}
 {n===15&&<><p>{stages[stage]?.[1]}. Não pague novamente.</p>{action('Consultar novamente',()=>go(13),true)}</>}
 {n===14&&<>
 <DeliveryPlayer url={delivery.url}/>
+{mail!=='disabled'&&<p role="status">{mail==='failed'?'O envio por e-mail falhou. Baixe o vídeo aqui para guardar uma cópia.':mail==='accepted'?'Enviamos o link por e-mail. Se precisar, confira a pasta de spam.':'O envio por e-mail está na fila. Você já pode assistir e baixar o vídeo.'}</p>}
 <div className="saveVideo">
 <a className="primary" download="Magia-do-Noel.mp4" href={shared+'?download=1'} onClick={()=>track('VideoDownloaded')}><Download/>Baixar vídeo</a>
 <p>Guarde seu vídeo no seu aparelho para assistir sem internet.</p>
