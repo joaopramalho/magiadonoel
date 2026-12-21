@@ -118,3 +118,6 @@ textarea{display:block;font:inherit;color:inherit;background:white;width:100%;pa
 .dashboard progress{display:block;margin:.4rem 0;max-width:150px}
 .dashboard .history{white-space:normal;min-width:170px;font-size:.85rem}
 .dashboard .history p{margin:.4rem 0}
+
+.legal-page{max-width:850px;padding-block:44px 68px}.legal-page h1{margin:20px 0 10px}.legal-back{color:var(--green);justify-content:flex-start;font-size:.9rem}.legal-copy{text-align:left}.legal-copy .legal-date{font-size:.86rem;color:#675b4f;margin-bottom:25px}.legal-copy section{margin:26px 0}.legal-copy h3{font:700 1.12rem/1.4 'DM Sans',sans-serif;letter-spacing:-.02em}.legal-copy p{line-height:1.7;margin:8px 0;font-size:.98rem;overflow-wrap:anywhere}.legal-page nav{display:flex;flex-wrap:wrap;gap:15px;margin-top:35px;border-top:1px solid var(--line);padding-top:20px;color:var(--green)}.legal-page nav a{font-size:.9rem}.seller-details{display:block!important;line-height:1.75;max-width:680px;margin:16px auto;padding:0 12px;font-size:.78rem;text-align:center}.seller-details a{font-size:inherit;display:inline}
+@media print{.legal-back,.legal-page nav,.legal-copy .outline{display:none}.legal-page{width:100%;padding:0;color:black}.legal-copy p{font-size:11pt}}

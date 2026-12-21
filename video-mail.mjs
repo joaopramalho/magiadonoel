@@ -111,6 +111,7 @@ export async function dispatchMail(env, id, send = fetch) {
       headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json',
         'Idempotency-Key':'video/'+id+'/'+row.nonce},
       body:JSON.stringify({from:'Magia do Noel <'+env.EMAIL_FROM+'>',to:[to],
+         ...(valid(env.SUPPORT_EMAIL) ? { reply_to:env.SUPPORT_EMAIL } : {}),
          ...message(env.PUBLIC_ORIGIN,token,order.expires,JSON.parse(order.details || '{}'),env.SUPPORT_EMAIL)}),
     })
     // Older workerd dates reject redirect:error. Never follow a provider redirect.
@@ -140,3 +141,4 @@ export async function resendMail(env,id) {
     available=0, reason=NULL, sent=NULL, nonce=lower(hex(randomblob(24)))
     WHERE job=? AND state IN ('accepted','disabled','failed') AND coalesce(sent,0)<? RETURNING job`,id,Date.now()-60000).first())
 }
+

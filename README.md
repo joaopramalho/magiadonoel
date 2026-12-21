@@ -79,3 +79,11 @@ Opcional. Configure `VITE_META_PIXEL_ID` com um pixel de teste separado e refaç
 ### Cartinha de entrega
 
 A capa pública `/cartinha-noel.jpg` usa a arte da página inicial. Apenas o primeiro nome entra no corpo do e-mail, inclusive na versão em texto. O assunto, a imagem e as URLs não incluem o nome. O link para dúvidas aparece sempre. Para mostrar também o contato direto, configure `SUPPORT_EMAIL` com uma caixa que receba mensagens. O remetente continua definido por `EMAIL_FROM`.
+
+
+## Vitrine e painel antes da abertura de vendas
+
+- A vitrine permite personalizar e revisar a carta. A criação pública de novas sessões de pagamento está bloqueada no Worker; as sessões de sandbox anteriores ainda podem ser consultadas, e o painel continua permitindo pedidos internos. Não habilite o botão apenas trocando uma chave: a integração live precisa validar os eventos de produção, preço e moeda e registrar `live_payment=1` atomicamente.
+- O painel separa pagamentos de teste de receita real e exibe a fila, estado do gerador, e-mails, custos estimados e cache. A receita é bruta, restrita aos registros ainda retidos, não uma conciliação contábil nem um cálculo de lucro. Métricas de mídia refletem o último relatório por pedido, não a fatura dos provedores.
+- As páginas /termos, /privacidade e /reembolso são versionadas em legal.ts. Antes de liberar compras, confirme a atividade empresarial e licenças, consentimento específico dos responsáveis, garantias dos operadores de dados, atendimento e registro de solicitações, prazo real de entrega, confirmação da contratação por e-mail e conciliação/estornos. O canal atendimento@bonses.com.br recebe as solicitações de suporte; confirme o encaminhamento e os procedimentos de resposta. 
+- O evento de compra só é enviado ao Meta Pixel após confirmação de pagamento real; nenhum pedido de sandbox deve ser marcado como compra real.

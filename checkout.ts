@@ -25,7 +25,7 @@ async function request(path: string, data?: typeof blank) {
   if (!response.ok)
     throw new Error(
       response.status === 503
-        ? 'Pagamento de teste ainda não configurado.'
+        ? 'O pagamento está temporariamente indisponível.'
         : 'Não foi possível consultar o pagamento. Tente novamente.',
     )
   return response.json()
@@ -47,10 +47,10 @@ export async function startCheckout(pix: boolean, data: typeof blank) {
 
 export async function checkCheckout() {
   const id = sessionStorage.getItem(orderKey)
-  const { paid, status } = await request('checkout/status')
+  const { paid, status, live } = await request('checkout/status')
   if (id !== sessionStorage.getItem(orderKey)) return 11
   if (paid === true) {
-    purchase(id)
+    if (live === true) purchase(id)
     return 12
   }
   return status === 'expired' && currentPix() ? 16 : 11
@@ -59,3 +59,4 @@ export async function checkCheckout() {
 export function deliveryStatus() {
   return request('delivery')
 }
+

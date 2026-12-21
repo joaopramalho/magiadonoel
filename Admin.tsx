@@ -1,397 +1,144 @@
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { Activity, AlertCircle, ArrowDownToLine, ArrowLeft, ArrowRight, CheckCircle2, Clock, CreditCard, Eye, Film, Gift, LogOut, Mail, Monitor, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { stages, reasons } from './generation'
-import { useState, useEffect } from 'react'
+import './admin.css'
 
+type Metrics = { usd?: number; brl?: number; hits?: number; misses?: number; chars?: number; calls?: number; seconds?: number; runtime?: number; film_hit?: boolean; mock?: boolean }
 type Row = {
-  id: string
-  created: number
-  method: string
-  status: string
-  mail_state?: string
-  mail_reason?: string
-  mail_attempts?: number
-  stage?: string
-  started: number
-  ended: number
-  reason: string
-  history: { num: number; started: number; ended: number; reason: string }[]
-  metrics?: {
-    usd: number
-    brl: number
-    hits: number
-    misses: number
-    chars: number
-    seconds: number
-    calls: number
-    film_hit?: boolean
-    mock: boolean
-  }
-  amount: number
+  id: string; created: number; expires: number; paid?: number; method: string; status: string
+  live_payment?: number; authorized_test?: number; mail_state?: string; mail_reason?: string; mail_attempts?: number; mail_sent?: number
+  stage?: string; started?: number; ended?: number; reason?: string; attempt?: number; until_ms?: number
+  history?: { num: number; started: number; ended?: number; reason?: string }[]
+  metrics?: Metrics; amount: number
 }
 type Dashboard = {
-  totals: { total: number; paid: number; revenue: number }
-  rows: Row[]
-  mac?: { seen: number; id: string }
+  totals: { total: number; paid: number; revenue: number; sandbox_paid?: number }
+  rows: Row[]; mac?: { seen: number; id: string }
+  production?: { queued: number; running: number; ready: number; attention: number; mail_attention: number; mail_accepted: number; mail_pending: number }
+  configuration?: { checkout: string; email: boolean }; retention?: number
 }
-const money = (value: number) =>
-  (value / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const mailLabels: Record<string,string> = {
-  pending:'Na fila', sending:'Enviando', accepted:'Aceito pelo Resend',
-  failed:'Falhou', disabled:'Envio desativado ou endereço de teste não autorizado',
+type Detail = { child?: string; age?: number; adult?: string; email?: string; achievement?: string; wish?: string }
+const money = (v = 0) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const date = (v?: number) => v ? new Date(v).toLocaleString('pt-BR', {timeZone:'America/Sao_Paulo', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—'
+const elapsed = (s?: number) => !s ? '—' : s < 60 ? Math.round(s)+' s' : Math.floor(s/60)+' min '+Math.round(s%60)+' s'
+const mailLabels: Record<string,string> = { pending:'Na fila', sending:'Enviando', accepted:'Aceito pelo provedor', failed:'Falhou', disabled:'Não enviado' }
+const statusLabels: Record<string,string> = { test:'Teste interno', paid:'Pago', pending:'Aguardando pagamento', expired:'Expirado' }
+const isLive = (r:Row) => r.live_payment === 1
+const isAttention = (r:Row) => ['failed','manual_review'].includes(r.stage || '') || ['failed','disabled'].includes(r.mail_state || '') || (!!r.until_ms && r.until_ms <= Date.now() && !['queued','ready','failed','manual_review'].includes(r.stage || ''))
+function Badge({tone='neutral',children}:{tone?:string; children:React.ReactNode}){return <span className={'ad-badge '+tone}>{children}</span>}
+function stageTone(stage?:string){return stage==='ready'?'success':stage==='failed'||stage==='manual_review'?'danger':stage==='queued'?'warn':stage?'blue':'neutral'}
+function Stage({row}:{row:Row}){return <Badge tone={stageTone(row.stage)}>{stages[row.stage || '']?.[1] || 'Não iniciada'}</Badge>}
+function Metric({label,value,note,icon}:{label:string;value:React.ReactNode;note:string;icon:React.ReactNode}){
+  return <div className="ad-card ad-kpi"><div className="ad-kpi-title">{label}<span>{icon}</span></div><div className="ad-kpi-num">{value}</div><p>{note}</p></div>
 }
-const states = {
-  test: 'Teste',
-  paid: 'Pago',
-  pending: 'Pendente',
-  expired: 'Expirado',
+function AdminModal({children,close,label,side=false}:{children:React.ReactNode;close:()=>void;label:string;side?:boolean}){
+  const ref=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{const el=ref.current;el?.showModal();return()=>el?.close()},[])
+  return <dialog ref={ref} className={'ad-native-dialog '+(side?'ad-native-side':'')} aria-label={label} onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===ref.current)close()}}>{children}</dialog>
 }
-export function Admin() {
-  const [token, setToken] = useState('')
-  const [report, setReport] = useState<Dashboard>()
-  const [filter, setFilter] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [preview, show] = useState('')
-  const [notice, say] = useState('')
-  const [auto, refresh] = useState(false)
-  useEffect(() => {
-    if (!report || !auto || busy) return
-    const t = setTimeout(update, 10000)
-    return () => clearTimeout(t)
-  }, [report, auto, busy])
-  async function action(path: string, data: object) {
-    setBusy(true)
-    say('')
+export function Admin(){
+  const [token,setToken]=useState(''), [report,setReport]=useState<Dashboard>(), [error,setError]=useState(''), [notice,setNotice]=useState('')
+  const [busy,setBusy]=useState(false), [auto,setAuto]=useState(true), [updated,setUpdated]=useState(0)
+  const [scope,setScope]=useState('all'), [filter,setFilter]=useState('all'), [search,setSearch]=useState('')
+  const [selected,setSelected]=useState(''), [detail,setDetail]=useState<Detail>(), [detailError,setDetailError]=useState(''), [preview,setPreview]=useState('')
+  const [testOpen,setTestOpen]=useState(false)
+  const request=useCallback(async(path:string,data?:object)=>{
+    const res=await fetch('/api/admin/'+path,{method:'POST',headers:{Authorization:'Bearer '+token.trim(),'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(20000)})
+    if(!res.ok) throw Error(String(res.status))
+    return res.json()
+  },[token])
+  const update=useCallback(async()=>{
+    setBusy(true);setError('')
+    try{setReport(await request('orders'));setUpdated(Date.now())}
+    catch(e){if((e as Error).message==='401'){setReport(undefined);setSelected('');setDetail(undefined);setPreview('');setToken('');setError('Token inválido ou acesso não autorizado.')}else setError('Não foi possível atualizar o painel. Tente novamente.')}
+    finally{setBusy(false)}
+  },[request])
+  useEffect(()=>{
+    if(!report || !auto || busy) return
+    const timer=setTimeout(update,10000);return ()=>clearTimeout(timer)
+  },[report,auto,busy,updated,update])
+  useEffect(()=>{
+    if(!selected)return
+    let active=true
+    setDetail(undefined);setDetailError('');setPreview('')
+    request('detail',{id:selected}).then(d=>{if(active)setDetail(d)}).catch(()=>{if(active)setDetailError('Não foi possível carregar os dados do pedido.')})
+    return ()=>{active=false}
+  },[selected,request])
+  async function action(path:string,data:object){
+    setBusy(true);setNotice('');setError('')
     try {
-      const r = await fetch('/api/admin/' + path, {
-        method: 'POST',
-        body: JSON.stringify(data),
-        headers: {
-          Authorization: 'Bearer ' + token.trim(),
-          'Content-Type': 'application/json',
-        },
-      })
-      if (!r.ok) throw Error()
-      const result = await r.json()
-      if (result.url) show(result.url)
-      else {
-        show('')
-        say(path === 'resend' ? 'Reenvio solicitado.' : 'Pedido colocado na fila.')
-        await update()
-      }
-    } catch {
-      say(
-        'Operação indisponível. Verifique os dados, o acesso e o status do pedido.',
-      )
-    } finally {
-      setBusy(false)
-    }
+      const result=await request(path,data)
+      if(result.url){setPreview(result.url)}
+      else {setNotice(path==='resend'?'Envio solicitado. Acompanhe a situação do e-mail.':'Pedido colocado na fila.');setTestOpen(false);await update()}
+    }catch(e){
+      setNotice((e as Error).message==='409'?'A ação não está disponível neste estado. Atualize o pedido.':'Operação indisponível. Verifique o status e tente novamente.')
+    }finally{setBusy(false)}
   }
-  async function update() {
-    setBusy(true)
-    setError('')
-    try {
-      const response = await fetch('/api/admin/orders', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + token.trim() },
-      })
-      if (!response.ok) throw new Error()
-      setReport(await response.json())
-    } catch {
-      show('')
-      setReport(undefined)
-      setError(
-        'Acesso indisponível. Confira o token e a configuração do servidor.',
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-  const rows = report?.rows.filter((r) => !filter || r.status === filter)
-  return (
-    <main className="wrap dashboard">
-      <a href="/">Magia do Noel</a>
-      <h1>Pedidos</h1>
-      <p>Ambiente de teste · Valores simulados</p>
-      {!report ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            update()
-          }}
-        >
-          <label>
-            Token administrativo
-            <input
-              type="password"
-              required
-              autoComplete="off"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-            />
-          </label>
-          <button disabled={busy} className="primary">
-            Entrar
-          </button>
-          {error && <p role="alert">{error}</p>}
-        </form>
-      ) : (
-        <>
-          <section>
-            {[
-              ['Pedidos', report.totals.total],
-              ['Pagos', report.totals.paid],
-              ['Total confirmado', money(report.totals.revenue)],
-            ].map(([label, value]) => (
-              <article key={label}>
-                {label}
-                <h2>{value}</h2>
-              </article>
-            ))}
-          </section>
-          <p>
-            <strong>Gerador {report.mac?.id}</strong> ·{' '}
-            {report.mac && Date.now() - report.mac.seen < 100000
-              ? 'Online'
-              : 'Offline'}{' '}
-            · Último contato{' '}
-            {report.mac
-              ? new Date(report.mac.seen).toLocaleString('pt-BR')
-              : 'ainda não registrado'}
-          </p>
-          <details>
-            <summary>Criar pedido de teste</summary>
-            <form
-              className="test-form"
-              onSubmit={(e) => {
-                e.preventDefault()
-                const form = new FormData(e.currentTarget)
-                action('test', {
-                  ...Object.fromEntries(form),
-                  child_age: Number(form.get('child_age')),
-                })
-              }}
-            >
-              <p>
-                Use dados fictícios. O gerador usará o modo configurado no Mac,
-                que pode consumir créditos.
-              </p>
-              <label>
-                Nome
-                <input
-                  name="child_name"
-                  required
-                  defaultValue="Miguel"
-                  maxLength={30}
-                />
-              </label>
-              <label>
-                Idade
-                <input
-                  name="child_age"
-                  type="number"
-                  min={0}
-                  max={17}
-                  required
-                  defaultValue={6}
-                />
-              </label>
-              <label>
-                Conquista
-                <input
-                  name="achievement"
-                  maxLength={110}
-                  defaultValue="aprendeu a andar de bicicleta"
-                />
-              </label>
-              <label>
-                Desejo
-                <input
-                  name="gift_wish"
-                  maxLength={110}
-                  defaultValue="um telescópio"
-                />
-              </label>
-              <button disabled={busy} className="primary">
-                Autorizar teste
-              </button>
-            </form>
-          </details>
-          {notice && <p role="status">{notice}</p>}
-          {preview && (
-            <section>
-              <video controls src={preview} playsInline />
-              <a className="outline" href={preview + '?download=1'}>
-                Baixar MP4
-              </a>
-              <button className="link" onClick={() => show('')}>
-                Fechar vídeo
-              </button>
-            </section>
-          )}
-          <div className="tools">
-            <label>
-              <input
-                type="checkbox"
-                checked={auto}
-                onChange={(e) => refresh(e.target.checked)}
-              />{' '}
-              Atualizar a cada 10s
-            </label>
-            <select
-              aria-label="Filtrar situação"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="">Todas as situações</option>
-              {Object.entries(states).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <button className="outline" onClick={update} disabled={busy}>
-              Atualizar
-            </button>
-            <button
-              className="link"
-              onClick={() => {
-                setToken('')
-                show('')
-                say('')
-                refresh(false)
-                setReport(undefined)
-              }}
-              disabled={busy}
-            >
-              Sair
-            </button>
-          </div>
-          <p>Últimos 200 pedidos · {rows.length} exibidos</p>
-          <div style={{ overflowX: 'auto' }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Pedido</th>
-                  <th>Data</th>
-                  <th>Método</th>
-                  <th>Valor</th>
-                  <th>Pagamento</th>
-                  <th>Produção</th>
-                  <th>Uso estimado</th>
-                  <th>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id}>
-                    <td title={r.id}>{r.id.slice(0, 8)}</td>
-                    <td>{new Date(r.created).toLocaleString('pt-BR')}</td>
-                    <td>
-                      {r.method === 'test'
-                        ? 'Admin'
-                        : r.method === 'pix'
-                          ? 'Pix'
-                          : 'Stripe'}
-                    </td>
-                    <td>{money(r.amount)}</td>
-                    <td>{states[r.status]}</td>
-                    <td>
-                      {stages[r.stage]?.[1] || '—'}
-                      {r.stage && (
-                        <progress value={stages[r.stage]?.[0]} max={100} />
-                      )}
-                      {r.started && (
-                        <small>
-                          {Math.max(
-                            0,
-                            Math.round(
-                              ((r.ended || Date.now()) - r.started) / 1000,
-                            ),
-                          )}{' '}
-                          s
-                        </small>
-                      )}
-                      {r.reason && (
-                        <p className="history">
-                          {reasons[r.reason] || 'Verificar pedido'} ({r.reason})
-                        </p>
-                      )}
-                      {!!r.history?.length && (
-                        <details className="history">
-                          <summary>Tentativas ({r.history.length})</summary>
-                          {r.history.map((a) => (
-                            <p key={a.num}>
-                              #{a.num} ·{' '}
-                              {new Date(a.started).toLocaleString('pt-BR')} ·{' '}
-                              {a.reason ||
-                                (a.ended ? 'Concluída' : 'Em execução')}
-                            </p>
-                          ))}
-                        </details>
-                      )}
-                    </td>
-                    <td>
-                      {r.metrics && (
-                        <>
-                          US$ {r.metrics.usd?.toFixed(4)} ·{' '}
-                          {money(r.metrics.brl * 100)}
-                          <br />
-                          {r.metrics.film_hit && <>Vídeo reutilizado<br /></>}
-                          Cache {r.metrics.hits} acertos / {r.metrics.misses}{' '}
-                          faltas
-                          <br />
-                          {r.metrics.chars} caracteres · {r.metrics.seconds}s
-                          Sync · {r.metrics.calls} chamadas{' '}
-                          {r.metrics.mock && '· Mock'}
-                        </>
-                      )}
-                    </td>
-                    <td>
-                      {r.stage === 'ready' && r.mail_state && (
-                        <div>
-                          E-mail · {mailLabels[r.mail_state]} {r.mail_reason?.startsWith('http_') && r.mail_reason}
-                          {['accepted','failed','disabled'].includes(r.mail_state) &&
-                            <button className="link" disabled={busy} onClick={() => {
-                              if (confirm('Enviar o link privado novamente ao destinatário autorizado?'))
-                                action('resend', { id:r.id })
-                            }}>Reenviar e-mail</button>}
-                        </div>
-                      )}
-                      {r.stage === 'ready' && (
-                        <button
-                          className="outline"
-                          disabled={busy}
-                          onClick={() => action('link', { id: r.id })}
-                        >
-                          Assistir
-                        </button>
-                      )}
-                      {['failed', 'manual_review', 'ready'].includes(
-                        r.stage,
-                      ) && (
-                        <button
-                          className="link"
-                          disabled={busy}
-                          onClick={() => {
-                            if (
-                              confirm(
-                                'Reprocessar este pedido? A operação pode consumir créditos.',
-                              )
-                            )
-                              action('retry', { id: r.id })
-                          }}
-                        >
-                          Reprocessar
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+  function logout(){setToken('');setReport(undefined);setSelected('');setDetail(undefined);setPreview('');setNotice('');setError('');setTestOpen(false)}
+  if(!report)return <main className="ad-login">
+    <a className="ad-brand" href="/"><span className="ad-brand-icon"><Gift/></span>Magia do Noel</a>
+    <form className="ad-card" onSubmit={e=>{e.preventDefault();update()}}>
+      <span className="ad-eyebrow">Área restrita</span><h1>Administração</h1><p>Entre para acompanhar pedidos, produção e entregas.</p>
+      <label htmlFor="admin-token">Token administrativo</label><input id="admin-token" type="password" autoComplete="off" required value={token} onChange={e=>setToken(e.target.value)} placeholder="Digite seu token"/>
+      <button type="submit" className="ad-primary" disabled={busy}>{busy?'Verificando…':'Entrar no painel'}<ArrowRight size={18}/></button>
+      {error&&<p className="ad-error" role="alert">{error}</p>}
+    </form>
+    <a href="/" className="ad-back"><ArrowLeft size={16}/> Voltar ao site</a>
+  </main>
+  const all=report.rows
+  const p=report.production
+  const online=!!report.mac && Date.now()-report.mac.seen<100000
+  const rows=all.filter(r=>(scope==='all'||(scope==='live'?isLive(r):!isLive(r)))&&(filter==='all'||(filter==='attention'?isAttention(r):filter==='running'?['processing','generating_voice','generating_lipsync','rendering','uploading'].includes(r.stage||''):filter==='pending'?r.status==='pending':r.stage===filter))&&r.id.toLowerCase().includes(search.trim().toLowerCase()))
+  const row=all.find(r=>r.id===selected)
+  const measured=all.filter(r=>r.metrics)
+  const cost=measured.reduce((sum,r)=>sum+(r.metrics?.brl||0),0)
+  const hits=measured.reduce((sum,r)=>sum+(r.metrics?.hits||0),0)
+  const misses=measured.reduce((sum,r)=>sum+(r.metrics?.misses||0),0)
+  function focusOrders(v='all'){setFilter(v);setScope('all');document.getElementById('ad-orders')?.scrollIntoView({behavior:'smooth',block:'start'})}
+  return <div className="ad-shell">
+    <aside className="ad-sidebar">
+      <a className="ad-brand" href="/admin"><span className="ad-brand-icon"><Gift size={21}/></span><span>Magia do Noel<small>Administração</small></span></a>
+      <nav aria-label="Painel"><a href="#ad-overview"><Activity size={19}/> Visão geral</a><a href="#ad-orders" onClick={()=>{setFilter('all');setScope('all')}}><Film size={19}/> Pedidos</a><a href="#ad-operations"><Monitor size={19}/> Operação</a></nav>
+      <div className="ad-sidebar-bottom"><a href="/" target="_blank" rel="noreferrer"><Eye size={18}/> Abrir o site</a><button onClick={logout}><LogOut size={18}/> Sair</button></div>
+    </aside>
+    <main className="ad-main" id="ad-overview">
+      <header className="ad-top"><div><span className="ad-eyebrow">Painel de controle</span><h1>Visão geral</h1><p>Pedidos, vídeos e entregas em um só lugar.</p></div>
+        <div className="ad-header-actions"><button className="ad-btn" onClick={update} disabled={busy}><RefreshCw size={16} className={busy?'ad-rotating':''}/>Atualizar</button><button className="ad-primary" onClick={()=>setTestOpen(true)}><Plus size={18}/> Pedido de teste</button></div>
+      </header>
+      <div className="ad-statusbar"><span><span className={'ad-dot '+(online?'ok':'offline')}/> Gerador {online?'online':'offline'}</span><span><CreditCard size={16}/> Checkout {report.configuration?.checkout==='closed'?'ainda não liberado':'verificar'}</span><label><input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)}/> Atualização automática</label><span className="ad-muted">Atualizado {date(updated)}</span></div>
+      {error&&<div className="ad-alert" role="alert"><AlertCircle size={18}/>{error}</div>}
+      {notice&&<div className="ad-notice" role="status">{notice}<button aria-label="Fechar aviso" onClick={()=>setNotice('')}><X size={16}/></button></div>}
+      <div className="ad-kpis">
+        <Metric label="Receita confirmada" value={money(report.totals.revenue/100)} note="Pagamentos reais · valor bruto" icon={<CreditCard size={18}/>}/>
+        <Metric label="Vendas confirmadas" value={report.totals.paid} note={String(report.totals.sandbox_paid||0)+' pagamentos de teste separados'} icon={<CheckCircle2 size={18}/>}/>
+        <Metric label="Em produção" value={(p?.running||0)+(p?.queued||0)} note={String(p?.queued||0)+' na fila · '+(p?.running||0)+' executando'} icon={<Clock size={18}/>}/>
+        <Metric label="Vídeos prontos" value={p?.ready||0} note="Inclui pedidos de teste" icon={<Film size={18}/>}/>
+      </div>
+      {(!!p?.attention || !!p?.mail_attention || (!online && !!p?.queued))&&<div className="ad-alert"><AlertCircle size={20}/><div><b>Precisa de atenção</b><span>{p?.attention||0} produção · {p?.mail_attention||0} e-mail{!online&&p?.queued?' · gerador offline com fila':''}</span></div><button className="ad-btn" onClick={()=>focusOrders(!online && p?.queued && !p?.attention && !p?.mail_attention?'queued':'attention')}>Ver pedidos <ArrowRight size={16}/></button></div>}
+      <section id="ad-operations" className="ad-ops">
+        <div className="ad-card"><div className="ad-card-heading"><Monitor size={19}/><h2>Gerador</h2><Badge tone={online?'success':'danger'}>{online?'Online':'Offline'}</Badge></div><dl><dt>Instância</dt><dd>{report.mac?.id||'Sem conexão registrada'}</dd><dt>Último contato</dt><dd>{date(report.mac?.seen)}</dd></dl><div className="ad-progress-label"><span>Fila</span><b>{p?.queued||0} aguardando</b></div><button className="ad-text" onClick={()=>focusOrders('queued')}>Ver fila <ArrowRight size={15}/></button></div>
+        <div className="ad-card"><div className="ad-card-heading"><Mail size={19}/><h2>Entrega por e-mail</h2><Badge tone={report.configuration?.email?'success':'warn'}>{report.configuration?.email?'Configurado':'Pendente'}</Badge></div><dl><dt>Aceitos pelo provedor</dt><dd>{p?.mail_accepted||0}</dd><dt>Em envio / fila</dt><dd>{p?.mail_pending||0}</dd><dt>Falhas / não enviados</dt><dd>{p?.mail_attention||0}</dd></dl><p className="ad-caption">Aceitação não confirma chegada à caixa de entrada.</p></div>
+        <div className="ad-card"><div className="ad-card-heading"><Activity size={19}/><h2>Custos e cache</h2></div><dl><dt>Custo estimado</dt><dd>{money(cost)}</dd><dt>Cache</dt><dd>{hits+misses?Math.round(hits/(hits+misses)*100)+'% de acerto':'—'}</dd><dt>Vídeos reutilizados</dt><dd>{measured.filter(r=>r.metrics?.film_hit).length}</dd></dl><p className="ad-caption">Últimas métricas reportadas dos {all.length} pedidos listados; não é lucro nem fatura.</p></div>
+      </section>
+      <section id="ad-orders" className="ad-card ad-orders">
+        <div className="ad-section-head"><div><h2>Pedidos</h2><p>Histórico disponível por {report.retention||7} dias · até 200 pedidos recentes</p></div><span className="ad-count">{rows.length} de {all.length}</span></div>
+        <div className="ad-filters"><div className="ad-tabs" aria-label="Tipo de pedido">{[['all','Todos'],['live','Reais'],['test','Testes']].map(([v,l])=><button key={v} aria-pressed={scope===v} onClick={()=>setScope(v)}>{l}</button>)}</div><label className="ad-search"><Search size={17}/><input aria-label="Buscar pelo ID do pedido" placeholder="Buscar ID do pedido" value={search} onChange={e=>setSearch(e.target.value)}/></label><select aria-label="Situação do pedido" value={filter} onChange={e=>setFilter(e.target.value)}>{[['all','Todas as situações'],['pending','Aguardando pagamento'],['queued','Na fila'],['running','Em produção'],['ready','Pronto'],['attention','Precisa de atenção']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div>
+        <div className="ad-table-wrap"><table><thead><tr><th>Pedido / data</th><th>Pagamento</th><th>Produção</th><th>E-mail</th><th>Custo estimado</th><th></th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td><button className="ad-id" title={r.id} onClick={()=>setSelected(r.id)}>#{r.id.slice(0,8)} <ArrowRight size={13}/></button><span className="ad-sub">{date(r.created)} · {isLive(r)?'Real':r.authorized_test?'Teste interno':'Sandbox'}</span></td><td><Badge tone={isLive(r)&&r.status==='paid'?'success':r.status==='pending'?'warn':'neutral'}>{statusLabels[r.status]||r.status}</Badge><span className="ad-sub">{r.method==='test'?'Admin':(r.method==='pix'?'Pix':'Cartão')+' · '+money(r.amount/100)}</span></td><td><Stage row={r}/>{r.stage&&!['ready','failed','manual_review'].includes(r.stage)&&<progress value={stages[r.stage]?.[0]||0} max={100}/>}</td><td><Badge tone={r.mail_state==='accepted'?'success':['failed','disabled'].includes(r.mail_state||'')?'danger':r.mail_state?'warn':'neutral'}>{mailLabels[r.mail_state||'']||'—'}</Badge></td><td>{r.metrics?money(r.metrics.brl):'—'}</td><td><button className="ad-btn ad-view" onClick={()=>setSelected(r.id)}>Detalhes <ArrowRight size={14}/></button></td></tr>)}</tbody></table>{rows.length===0&&<div className="ad-empty"><Film size={32}/><h3>Nenhum pedido encontrado</h3><p>{all.length?'Altere os filtros para encontrar outros pedidos.':'Os pedidos aparecerão aqui assim que entrarem no sistema.'}</p></div>}</div>
+      </section>
+      <p className="ad-footer">Horário de Brasília · Dados reais do Worker. Vendas em teste não compõem a receita.</p>
     </main>
-  )
+    {row&&<AdminModal label="Detalhes do pedido" side close={()=>{setSelected('');setPreview('')}}><section className="ad-drawer">
+      <div className="ad-drawer-head"><div><span className="ad-eyebrow">{isLive(row)?'Pedido real':'Pedido de teste'}</span><h2>#{row.id.slice(0,8)}</h2><p>{date(row.created)}</p></div><button className="ad-btn" aria-label="Fechar detalhes" onClick={()=>{setSelected('');setPreview('')}}><X size={19}/></button></div>
+      <div className="ad-detail-block"><h3>Produção</h3><Stage row={row}/><progress max={100} value={stages[row.stage||'']?.[0]||0}/><dl><dt>Tentativa</dt><dd>{row.attempt||0}</dd><dt>Tempo da última execução</dt><dd>{row.started?elapsed(Math.max(0,((row.ended||Date.now())-row.started)/1000)):'—'}</dd><dt>Expira em</dt><dd>{date(row.expires)}</dd></dl>{row.reason&&<p className="ad-error">{reasons[row.reason]||row.reason}</p>}</div>
+      <div className="ad-detail-block"><h3>Dados do pedido</h3>{detailError?<p className="ad-error">{detailError}</p>:!detail?<p>Carregando…</p>:<dl><dt>Criança</dt><dd>{detail.child||'—'}{typeof detail.age==='number'?' · '+detail.age+' anos':''}</dd>{detail.adult&&<><dt>Responsável</dt><dd>{detail.adult}</dd></>}{detail.email&&<><dt>E-mail</dt><dd>{detail.email}</dd></>}<dt>Conquista</dt><dd>{detail.achievement||'—'}</dd><dt>Desejo</dt><dd>{detail.wish||'—'}</dd></dl>}<dl><dt>Identificador</dt><dd className="ad-code">{row.id}</dd><dt>Pagamento</dt><dd>{statusLabels[row.status]} · {money(row.amount/100)}</dd></dl></div>
+      <div className="ad-detail-block"><h3>Entrega</h3><dl><dt>E-mail</dt><dd>{mailLabels[row.mail_state||'']||'Ainda não enviado'}</dd><dt>Tentativas</dt><dd>{row.mail_attempts||0}</dd><dt>Aceito em</dt><dd>{date(row.mail_sent)}</dd>{row.mail_reason&&<><dt>Motivo</dt><dd>{row.mail_reason}</dd></>}</dl>
+        {row.stage==='ready'&&<><button className="ad-primary ad-full" disabled={busy} onClick={()=>action('link',{id:row.id})}><Eye size={18}/> Assistir / baixar</button>{['accepted','failed','disabled'].includes(row.mail_state||'')&&<button className="ad-btn ad-full" disabled={busy} onClick={()=>{if(confirm('Reenviar o link privado ao destinatário autorizado?'))action('resend',{id:row.id})}}><Mail size={17}/> Reenviar e-mail</button>}</>}
+        {preview&&<div className="ad-video"><video controls playsInline src={preview}/><a className="ad-btn ad-full" href={preview+'?download=1'}><ArrowDownToLine size={18}/> Baixar MP4</a></div>}
+      </div>
+      {row.metrics&&<div className="ad-detail-block"><h3>Uso da geração</h3><dl><dt>Estimativa</dt><dd>{money(row.metrics.brl)} (US$ {(row.metrics.usd||0).toFixed(4)})</dd><dt>Cache</dt><dd>{row.metrics.hits||0} acertos / {row.metrics.misses||0} faltas</dd><dt>Caracteres de voz</dt><dd>{row.metrics.chars||0}</dd><dt>Chamadas</dt><dd>{row.metrics.calls||0}</dd><dt>Vídeo reutilizado</dt><dd>{row.metrics.film_hit?'Sim':'Não'}</dd><dt>Modo</dt><dd>{row.metrics.mock?'Mock':'Real'}</dd></dl></div>}
+      <div className="ad-detail-block"><h3>Histórico de execução</h3>{row.history?.length?row.history.map(a=><div className="ad-history" key={a.num}><b>#{a.num} · {date(a.started)}</b><span>{a.reason?(reasons[a.reason]||a.reason):a.ended?'Concluída':'Em execução'}</span></div>):<p className="ad-caption">Nenhuma tentativa registrada.</p>}{['failed','manual_review','ready'].includes(row.stage||'')&&<button className="ad-btn ad-full" disabled={busy} onClick={()=>{if(confirm('Reprocessar este pedido? Isso pode consumir créditos.'))action('retry',{id:row.id})}}><RefreshCw size={16}/> Reprocessar vídeo</button>}</div>
+      {notice&&<p role="status" className="ad-notice">{notice}</p>}
+    </section></AdminModal>}
+    {testOpen&&<AdminModal label="Criar pedido de teste" close={()=>setTestOpen(false)}><section className="ad-test-modal ad-card"><div className="ad-drawer-head"><h2>Novo pedido de teste</h2><button className="ad-btn" aria-label="Fechar" onClick={()=>setTestOpen(false)}><X size={18}/></button></div><p>Use dados fictícios. O modo do Mac pode consumir créditos reais de IA. O e-mail é enviado apenas ao endereço de teste autorizado.</p><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);action('test',{...Object.fromEntries(f),child_age:Number(f.get('child_age'))})}}><label>Nome<input name="child_name" defaultValue="Miguel" required maxLength={30}/></label><label>Idade<input name="child_age" type="number" min={0} max={17} required defaultValue={6}/></label><label>Conquista<input name="achievement" maxLength={110} defaultValue="aprendeu a andar de bicicleta"/></label><label>Desejo<input name="gift_wish" maxLength={110} defaultValue="um telescópio"/></label><button className="ad-primary ad-full" disabled={busy}>Autorizar geração de teste</button></form>{notice&&<p role="status">{notice}</p>}</section></AdminModal>}
+  </div>
 }

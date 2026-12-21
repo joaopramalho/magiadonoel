@@ -1,12 +1,14 @@
 import {stages} from './generation'
 import {Admin} from './Admin'
+import {LegalPage,LegalContent} from './LegalPage'
+import {policies,seller} from './legal'
 import {track,enabled,consent,setConsent} from './pixel'
 import {deliveryStatus,currentPix,startCheckout,checkCheckout,clearCheckout} from './checkout'
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Gift,Check,Minus,Plus,Volume2,Copy,Download,MessageCircle,RotateCcw,Play,PenLine,ChevronDown,CreditCard,QrCode,ChevronLeft,Snowflake} from 'lucide-react'
 import {Home,Modal,Player,Logo,Divider} from './Home'
-import {theme as t,price,phases,nextLabels,steps,recipients,achievements,wishes,info} from './product'
+import {theme as t,price,phases,nextLabels,steps,recipients,achievements,wishes,info,checkoutOpen} from './product'
 import {personalLine,blank,nameSchema,emailSchema,letter,recover,save,forget} from './services'
 import './style.css'
 function DeliveryPlayer({url}:{url:string}){
@@ -57,6 +59,7 @@ useEffect(()=>{
   }
 },[])
 async function checkout(){
+  if(!checkoutOpen){tell('O pagamento está temporariamente indisponível.');return}
   setBusy(true)
   tell('')
   try {
@@ -151,9 +154,9 @@ const review=[d.recipient,d.name+(d.say?' ('+d.say+')':''),d.age===0?'Menos de u
 const resume=saved?.stage>=10&&saved.stage<=15?10:(saved?.stage<=8&&!d.name)||(saved?.stage===9&&!currentPix())?1:saved?.stage
 
 const skip=(n===4&&(!d.achievement||d.achievement===achievements[7]))||(n===5&&!d.wish.trim())
-const summary=<div className="summary"><b>{t.product}</b><p>{d.name?'Para '+d.name:'Vídeo de exemplo'} {d.email?' · '+d.email:''}</p><strong>Total · {price}</strong><small>Pagamento único, sem assinatura</small>{n===8&&d.email&&<button className="link" onClick={()=>go(7)}>Corrigir e-mail</button>}</div>
+const summary=<div className="summary"><b>{t.product}</b><p>{d.name?'Para '+d.name:'Mensagem personalizada'} {d.email?' · '+d.email:''}</p><strong>Total · {price}</strong><small>Pagamento único, sem assinatura</small>{n===8&&d.email&&<button className="link" onClick={()=>go(7)}>Corrigir e-mail</button>}</div>
 return <>
-{marketing&&<aside className="marketing"><p>Podemos usar o Meta Pixel para medir visitas e compras de teste? A Meta receberá eventos e dados do navegador.</p>
+{marketing&&<aside className="marketing"><p>Podemos usar o Meta Pixel para medir visitas e compras? A Meta receberá eventos e dados do navegador.</p>
 <button className="outline" onClick={()=>{setConsent(false);showMarketing(false)}}>Recusar</button>
 <button className="outline" onClick={()=>{setConsent(true);showMarketing(false)}}>Aceitar</button></aside>}
 {!n?<Home go={go} open={v=>v==='Preferências de anúncios'?showMarketing(true):open(v)}/>:<>
@@ -161,10 +164,10 @@ return <>
 <main className={"flow step"+n} key={n}>
 {(n<=9||[11,16,17].includes(n))&&<button className="back" onClick={back}><ChevronLeft size={20}/>Voltar</button>}
 {n<=7?<><small>{edit?'Editar resposta':n+' de 7 · '+phases[n]}</small><progress aria-label="Progresso da personalização" value={n} max={7}/></>:<Divider/>}
-{n>=8&&n<=16&&<small>Simulação • Sem cobrança</small>}
-<h1 ref={title} tabIndex={-1}>{labels[n]}</h1>
-{n===1&&<><p className="hint">Vídeo para uma criança · {price}<br/>Simulação sem cobrança.</p>{choices('recipient',recipients)}</>}
-{n===2&&<><p>Use só o primeiro nome ou apelido. Para testar, escolha um nome fictício.</p>{input('name','Primeiro nome','Ex.: Miguel')}{input('say','Como se pronuncia? (opcional)','Ex.: Mi-guél')}</>}
+
+<h1 ref={title} tabIndex={-1}>{(n===7||n===8)&&!checkoutOpen?'Sua carta está pronta!':labels[n]}</h1>
+{n===1&&<><p className="hint">Vídeo para uma criança · {price}</p>{choices('recipient',recipients)}</>}
+{n===2&&<><p>Use só o primeiro nome ou apelido. Não informe sobrenome ou outros dados pessoais.</p>{input('name','Primeiro nome','Ex.: Miguel')}{input('say','Como se pronuncia? (opcional)','Ex.: Mi-guél')}</>}
 {n===3&&<><p>Use os botões para ajustar a idade de {d.name}.</p>
 <div className="age">
 <button aria-label="Diminuir idade" disabled={d.age===0} onClick={()=>set('age',d.age-1)}><Minus/></button>
@@ -186,11 +189,12 @@ return <>
 </>}
 {n===5&&<>{input('wish','Desejo de Natal (opcional)','Ex.: uma bicicleta')}<div className="chips">{wishes.map(w=><button key={w} aria-pressed={d.wish===w} onClick={()=>set('wish',d.wish===w?'':w)}>{w}</button>)}</div><p>A mensagem fala do sonho sem prometer o presente.</p></>}
 {n===6&&<><p>Confira o nome e a idade. Para mudar um detalhe, toque em Editar abaixo da carta.</p><div className="letter">{letter(d)}<b>Papai Noel</b></div><button className="outline" onClick={listen}><Volume2/>{playing?'Parar leitura':'Ouvir exemplo da carta'}</button><button className="link" onClick={()=>open('Assistir exemplo')}>Assistir ao vídeo de exemplo</button>{review.map((v,i)=><div className="row" key={i}><span>{['Para','Nome','Idade','Conquista','Desejo'][i]} · {v}</span><button aria-label={["Editar destinatário","Editar nome","Editar idade","Editar conquista","Editar desejo"][i]} onClick={()=>{editing(true);go(i+1)}}>Editar</button></div>)}<h3>{price} · Pagamento único</h3></>}
-{n===7&&<><p>Informe o e-mail do adulto que receberá o vídeo. Nesta simulação, somente o endereço autorizado para testes recebe o link.</p>{input('adult','Seu primeiro nome')}{input('email','Seu e-mail para entrega','voce@exemplo.com')}<label><input type="checkbox" checked={d.auth} onChange={e=>set('auth',e.target.checked)}/>Sou adulto e tenho autorização para fornecer as informações da criança.</label><label><input type="checkbox" checked={d.terms} onChange={e=>set('terms',e.target.checked)}/>Li e aceito os Termos de Uso.</label>{['Termos de Uso','Política de Privacidade'].map(s=><button className="link" key={s} onClick={()=>open(s)}>{s}</button>)}</>}
-{n===8&&<>{summary}<button className="link" onClick={()=>go(d.name&&d.email?6:1)}>Editar pedido</button><h3>Escolha a forma de pagamento</h3><div className="options">{['Pix','Cartão de crédito'].map((v,i)=><button key={v} disabled={busy} aria-pressed={method===v} onClick={()=>{if(v!==method)clearCheckout();pick(v);track('PaymentMethodSelected')}}>{i?<CreditCard/>:<QrCode/>}{v}</button>)}</div><p>{pix?'Pix de teste da AbacatePay. Não faça uma transferência.':'Use apenas dados de teste na Stripe.'}</p>
-<button className="primary" disabled={busy} onClick={checkout}>{busy?'Aguarde…':!d.email?'Preencher pedido':pix?'Gerar Pix de teste':'Continuar na Stripe (teste)'}</button></>}
+{n===7&&checkoutOpen&&<><p>Informe o e-mail do adulto que receberá o vídeo.</p>{input('adult','Seu primeiro nome')}{input('email','Seu e-mail para entrega','voce@exemplo.com')}<label><input type="checkbox" checked={d.auth} onChange={e=>set('auth',e.target.checked)}/>Tenho 18 anos ou mais e sou pai, mãe ou responsável legal, ou obtive consentimento específico e informado do responsável legal para personalizar e entregar o vídeo utilizando os dados fornecidos.</label><label><input type="checkbox" checked={d.terms} onChange={e=>set('terms',e.target.checked)}/>Li e aceito os Termos de Uso e estou ciente das políticas de privacidade e reembolso.</label>{['Termos de Uso','Política de Privacidade','Política de Reembolso'].map(s=><button className="link" key={s} onClick={()=>open(s)}>{s}</button>)}</>}
+{n===8&&checkoutOpen&&<>{summary}<button className="link" onClick={()=>go(d.name&&d.email?6:1)}>Editar pedido</button><h3>Escolha a forma de pagamento</h3><div className="options">{['Pix','Cartão de crédito'].map((v,i)=><button key={v} disabled={busy} aria-pressed={method===v} onClick={()=>{if(v!==method)clearCheckout();pick(v);track('PaymentMethodSelected')}}>{i?<CreditCard/>:<QrCode/>}{v}</button>)}</div><p>{pix?'Pague com Pix pelo aplicativo do seu banco.':'Você será direcionado ao checkout seguro para pagar com cartão.'}</p>
+<button className="primary" disabled={busy} onClick={checkout}>{busy?'Aguarde…':!d.email?'Preencher pedido':pix?'Gerar código Pix':'Pagar com cartão'}</button></>}
+{(n===7||n===8)&&!checkoutOpen&&<><div className="summary"><b>Compras em breve</b><p>Sua mensagem pode ser personalizada e revisada. Estamos finalizando a abertura dos pagamentos.</p><strong>{price}</strong><small>Pagamento único, sem assinatura</small></div><button className="primary" onClick={()=>go(6)}>Voltar à minha carta</button><a className="outline" href={'mailto:'+seller.email}>Falar com atendimento</a></>}
 {n===9&&qr&&<>
-<p>Pix de teste · {price} · Não pague pelo banco.</p>
+<p>Este código pertence a uma sessão de teste anterior. Não faça uma transferência.</p>
 <img className="pix-code" alt="QR Code Pix de teste" src={qr.image.startsWith('data:image/png;base64,')?qr.image:'data:image/png;base64,'+qr.image}/>
 <p>Válido até {new Date(qr.expiresAt).toLocaleTimeString('pt-BR')}</p>
 <input readOnly value={qr.code} aria-label="Pix Copia e Cola"/>
@@ -204,7 +208,7 @@ return <>
 <p>{stages[stage]?.[1]}</p><progress value={stages[stage]?.[0]||0} max={100}/>
 <p>{mail==='disabled'?'A produção continua em segundo plano. Acompanhe em Meu pedido nesta mesma aba.':'O vídeo vai aparecer aqui assim que ficar pronto. Você também receberá um link por e-mail, mesmo se fechar a página.'}</p>
 </div>}
-{(n===11||n===16)&&<><p>Nenhum valor foi cobrado.</p>{n===11&&action('Consultar pagamento',()=>go(pix&&currentPix()?9:10))}{action(n===16?'Gerar novo Pix de teste':'Tentar novamente',()=>{clearCheckout();go(d.email?8:1)},true)}</>}
+{(n===11||n===16)&&<><p>Não temos confirmação de pagamento. Se você pagou, consulte novamente ou fale com atendimento antes de tentar outro pedido.</p>{n===11&&action('Consultar pagamento',()=>go(pix&&currentPix()?9:10))}{action(n===16?'Voltar ao pedido':'Tentar novamente',()=>{clearCheckout();go(d.email?8:1)},true)}</>}
 {n===15&&<><p>{stages[stage]?.[1]}. Não pague novamente.</p>{action('Consultar novamente',()=>go(13),true)}</>}
 {n===14&&<>
 <DeliveryPlayer url={delivery.url}/>
@@ -224,10 +228,13 @@ return <>
 </>}
 {n===17&&(saved?<><h3>{labels[saved.stage]}</h3><p>{saved.stage>=8?t.product+' · '+price+' · '+saved.method:'Etapa '+saved.stage+' de 7'}</p><p>Este navegador guarda o progresso. Retome o pagamento na mesma aba. O servidor guarda as respostas por até sete dias após iniciar o checkout.</p>{action('Retomar pedido',()=>go(resume),true)}{action('Apagar progresso',()=>{forget();clearCheckout();data(blank);go(0)})}</>:<><p>Você ainda não começou um pedido neste navegador.</p>{action(t.cta,()=>go(1),true)}</>)}
 {n>7&&n!==14&&msg&&<p className="notice" role="alert">{msg}</p>}
-{n<=7&&<div className="advance">{msg&&<p className="notice" role="alert">{msg}</p>}
-{n===4?<>{!skip&&action(edit?'Salvar alteração':'Continuar',()=>next(),true)}<button className="skip" onClick={()=>next(true)}>Pular esta etapa</button></>:action(skip?'Continuar sem desejo':edit?'Salvar alteração':nextLabels[n],()=>next(),true)}</div>}
+{n<=7&&(n!==7||checkoutOpen)&&<div className="advance">{msg&&<p className="notice" role="alert">{msg}</p>}
+{n===4?<>{!skip&&action(edit?'Salvar alteração':'Continuar',()=>next(),true)}<button className="skip" onClick={()=>next(true)}>Pular esta etapa</button></>:action(skip?'Continuar sem desejo':edit?'Salvar alteração':(n===6&&!checkoutOpen?'Concluir personalização':nextLabels[n]),()=>next(),true)}</div>}
 <button className="link" onClick={()=>open(support)}>{support}</button>
 </main></>}
-{modal&&<Modal title={modal} close={()=>open('')}>{modal==='Assistir exemplo'?<><Player start={location.hash!=='#exemplo'}/><p>Esta é a amostra do Miguel, com música e legendas. A amostra mostra como fica o vídeo de um pedido.</p>{action(n===6?'Voltar à minha carta':'Criar meu vídeo por '+price,()=>n===6?open(''):go(1),true)}</>:<><p>{info[modal]}</p>{modal===support&&action('Ver meu pedido',()=>go(17))}</>}</Modal>}
+{modal&&<Modal title={modal} close={()=>open('')}>{modal==='Assistir exemplo'?<><Player start={location.hash!=='#exemplo'}/><p>Esta é a amostra do Miguel, com música e legendas. A amostra mostra como fica o vídeo de um pedido.</p>{action(n===6?'Voltar à minha carta':'Criar meu vídeo por '+price,()=>n===6?open(''):go(1),true)}</>:policies[modal]?<><LegalContent title={modal}/><a className="link" href={policies[modal].path} target="_blank" rel="noreferrer">Abrir documento completo</a></>:<><p>{info[modal]}</p>{modal===support&&<><a className="primary" href={'mailto:'+seller.email}>Enviar e-mail</a>{action('Ver meu pedido',()=>go(17))}<a className="link" href="/reembolso" target="_blank" rel="noreferrer">Solicitar reembolso</a></>}</>}</Modal>}
 </>}
-createRoot(document.getElementById('root')!).render(location.pathname.replace(/\/$/,'')==='/admin'?<Admin/>:<App/>)
+const currentPath=location.pathname.replace(/\/$/,'') || '/'
+const policyTitle=Object.keys(policies).find(k=>policies[k].path===currentPath)
+createRoot(document.getElementById('root')!).render(currentPath==='/admin'?<Admin/>:policyTitle?<LegalPage title={policyTitle}/>:<App/>)
+
