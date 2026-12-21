@@ -1,6 +1,6 @@
 # Magia do Noel
 
-Site em React e TypeScript, API Cloudflare Workers, fila D1 e vídeos em R2 privado. O [gerador local](generator/README.md) roda no Mac, que só inicia conexões de saída. O checkout continua em **teste** com Stripe e AbacatePay. Use dados fictícios. O vídeo público em `public/exemplo.mp4` fica na landing page. A entrega consulta o pedido no servidor.
+Site em React e TypeScript, API Cloudflare Workers, fila D1 e vídeos em R2 privado. O [gerador local](generator/README.md) roda no Mac, que só inicia conexões de saída. O checkout real está preparado, mas vendas públicas ficam fechadas até homologação e configuração explícita. Use dados fictícios. O vídeo público em `public/exemplo-miguel.mp4` fica na landing page. A entrega consulta o pedido no servidor.
 
 ## Rodar tudo localmente
 
@@ -56,7 +56,7 @@ Configure os secrets do Worker via painel ou com `npx wrangler secret put NOME` 
 
 A tela acompanha a produção a cada cinco segundos. Quando o MP4 está no R2, a transição para ready inclui uma tarefa de e-mail na mesma transação. O Worker despacha o link em segundo plano. Um cron a cada cinco minutos recupera tentativas interrompidas ou falhas transitórias, com até seis tentativas e a mesma chave de idempotência. O link por e-mail expira com o pedido (por padrão sete dias desde a criação). Desative rastreamento de cliques no Resend para preservar os links privados. Aceito pelo Resend não confirma chegada à caixa de entrada. Em /admin, reenviar emite um novo link sem gerar o filme novamente. Links anteriores seguem válidos até a expiração.
 
-O checkout ainda é de teste. Ao homologar pagamentos reais, o servidor deverá definir live_payment=1 na mesma atualização que confirma paid, somente após verificar o pagamento de produção. Nunca aceite essa informação do navegador. A migração não envia mensagens retroativas.
+O checkout separa os pedidos de sandbox e live antes de chamar os gateways. O servidor define live_payment=1 na mesma atualização que confirma paid, somente após verificar pagamento de produção. A migração não envia mensagens retroativas.
 
 ## Configurar pagamentos e notificações de teste
 
@@ -67,14 +67,14 @@ O checkout ainda é de teste. Ao homologar pagamentos reais, o servidor deverá 
 
 ## Meta Pixel
 
-Opcional. Configure `VITE_META_PIXEL_ID` com um pixel de teste separado e refaça o build. O site pede autorização antes de carregar o script. A preferência pode ser alterada no rodapé. Desative correspondência avançada automática e eventos automáticos na Meta. Não envie dados reais de crianças. Os eventos incluem PageView, ViewContent, InitiateCheckout, etapas e Purchase após a API confirmar o pagamento na aba. A compra é deduplicada no armazenamento local por pedido. Compras de teste também contam nesse pixel. Não há Conversions API para pagamentos sem retorno ao site.
+Opcional. Configure `VITE_META_PIXEL_ID` com um pixel de teste separado e refaça o build. O site pede autorização antes de carregar o script. A preferência pode ser alterada no rodapé. Desative correspondência avançada automática e eventos automáticos na Meta. Não envie dados reais de crianças. Os eventos incluem PageView, ViewContent, InitiateCheckout, etapas e Purchase após a API confirmar o pagamento na aba. A compra é deduplicada no armazenamento local por pedido. Compras de sandbox não emitem Purchase. Não há Conversions API para pagamentos sem retorno ao site.
 
 ## Antes de produção
 
 1. Revise permissões, base legal, retenção dos fornecedores, autorização dos responsáveis e licenças de voz, música e cenas. Confira as [pendências do gerador](generator/README.md).
 2. Em ambiente de homologação autorizado, confira os recursos já configurados no Wrangler com GET /api/health e confirme que o bucket é privado. Mantenha os bindings DB e VIDEOS. Configure secrets do Worker para ADMIN_TOKEN, GENERATOR_TOKEN e gateways de teste. Nunca use prefixo VITE_ em segredos. Configure o endereço HTTPS no Mac e aplique as migrations remotas apenas com autorização.
 3. Confira limites de CPU, requisições, operações R2 e gravações D1 no plano disponível. Teste a fila, expiração, custos e reprodução em aparelhos reais. Proteja o painel também com Cloudflare Access se disponível.
-4. A versão atual recusa pagamentos Stripe live e verifica Pix devMode. Uma versão para vendas exige habilitação específica, homologação dos gateways reais, revisão da comunicação de teste, conciliação e estornos. Não troque apenas as chaves.
+4. Valide o checkout real conforme a seção abaixo: homologação com dados fictícios, pagamentos e entrega confirmados, estornos e disputas monitorados e abertura explícita.
 
 ### Cartinha de entrega
 
@@ -83,7 +83,25 @@ A capa pública `/cartinha-noel.jpg` usa a arte da página inicial. Apenas o pri
 
 ## Vitrine e painel antes da abertura de vendas
 
-- A vitrine permite personalizar e revisar a carta. A criação pública de novas sessões de pagamento está bloqueada no Worker; as sessões de sandbox anteriores ainda podem ser consultadas, e o painel continua permitindo pedidos internos. Não habilite o botão apenas trocando uma chave: a integração live precisa validar os eventos de produção, preço e moeda e registrar `live_payment=1` atomicamente.
+- O Worker mantém a criação pública de sessões bloqueada por padrão e separa o sandbox. O painel permite homologar uma compra real com dados fictícios, sem abertura pública. O backend valida eventos, valor e modo de produção antes de registrar `live_payment=1` atomicamente.
 - O painel separa pagamentos de teste de receita real e exibe a fila, estado do gerador, e-mails, custos estimados e cache. A receita é bruta, restrita aos registros ainda retidos, não uma conciliação contábil nem um cálculo de lucro. Métricas de mídia refletem o último relatório por pedido, não a fatura dos provedores.
 - As páginas /termos, /privacidade e /reembolso são versionadas em legal.ts. Antes de liberar compras, confirme a atividade empresarial e licenças, consentimento específico dos responsáveis, garantias dos operadores de dados, atendimento e registro de solicitações, prazo real de entrega, confirmação da contratação por e-mail e conciliação/estornos. O canal atendimento@bonses.com.br recebe as solicitações de suporte; confirme o encaminhamento e os procedimentos de resposta. 
 - O evento de compra só é enviado ao Meta Pixel após confirmação de pagamento real; nenhum pedido de sandbox deve ser marcado como compra real.
+
+## Homologação dos pagamentos reais (Cloudflare)
+
+Aplique 0003_live_checkout.sql no D1 de produção antes do deploy desta versão. Configure apenas Secrets do Worker, não no GitHub e nunca no frontend:
+
+| Secret | Uso |
+| --- | --- |
+| STRIPE_LIVE_KEY | Chave restrita de produção rk_live_, escrita/leitura em Checkout Sessions |
+| STRIPE_LIVE_WEBHOOK_SECRET | Signing secret do webhook live (whsec_) |
+| ABACATEPAY_LIVE_KEY | Chave abc_prod_ da API v2, TRANSPARENT:CREATE e TRANSPARENT:READ |
+| ABACATEPAY_LIVE_WEBHOOK_SECRET | Secret aleatório de pelo menos 32 caracteres definido no webhook v2 |
+| PAYMENTS_PUBLIC_OPEN | Mantenha ausente ou false durante homologação; true somente para abrir vendas após validação |
+
+Stripe: endpoint HTTPS /api/webhooks/stripe-live; eventos checkout.session.completed, checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, charge.refunded, charge.dispute.created. AbacatePay v2: /api/webhooks/abacatepay-live; eventos transparent.completed, transparent.refunded, transparent.disputed e transparent.lost. Verifica o header X-Webhook-Secret, HMAC no corpo bruto e consulta a cobrança por API antes de confirmar. Configure o secret com o mesmo valor nos dois dashboards, sem registrá-lo na URL manualmente. Não use chaves de teste nas variáveis live. Não troque os endpoints de outros projetos.
+
+No /admin, **Homologar pagamento** gera cobrança real de R$ 24,90 com nome fictício, sem fazer pagamento automático. Use endereço de e-mail próprio, confirme o pagamento manualmente no gateway, verifique status pago, fila, entrega e e-mail mesmo com a aba fechada. Reenvie o evento para validar a idempotência. Somente após o teste, habilite PAYMENTS_PUBLIC_OPEN. Se preciso, retire esse secret ou use false para bloquear novas cobranças sem interromper confirmações existentes. As chamadas live são limitadas ao PUBLIC_ORIGIN de produção; os métodos são expostos ao público apenas se as credenciais e a configuração de envio estiverem presentes.
+
+Reembolsos/disputas detectados sinalizam revisão e bloqueiam produção e entrega subsequentes. Nenhum estorno é emitido automaticamente: a conciliação de valores, restituição parcial e encerramento de disputa requerem revisão no gateway. Uma cobrança Pix cuja criação falha de forma ambígua não é reenviada automaticamente. Os testes locais usam provedores simulados; credenciais e webhooks de produção devem ser homologados ao vivo.

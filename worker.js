@@ -2,6 +2,7 @@ import { dispatchMail, retryMail, resendMail, recipient } from './video-mail.mjs
 import { onRequestGet } from './functions/api/health.js'
 import { line } from './form.mjs'
 import { paymentHandler } from './payments.mjs'
+import { livePayment, paymentConfig } from './live-payments.mjs'
 import { timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { nameSchema } from './services.ts'
@@ -71,13 +72,13 @@ function cloudOrders(env) {
   return {
     get: (id) =>
       query(
-        'SELECT * FROM orders WHERE id=? AND expires>?',
+        "SELECT * FROM orders WHERE id=? AND expires>? AND checkout_mode='sandbox'",
         id,
         Date.now(),
       ).first(),
     bySession: (id) =>
       query(
-        'SELECT * FROM orders WHERE session=? AND expires>?',
+        "SELECT * FROM orders WHERE session=? AND expires>? AND checkout_mode='sandbox'",
         id,
         Date.now(),
       ).first(),
@@ -103,7 +104,7 @@ function cloudOrders(env) {
       ).run(),
     update: (id, status) =>
       query(
-        `UPDATE orders SET status=?,paid=?,response=NULL WHERE id=? AND paid IS NULL AND ? IN ('paid','expired')`,
+        `UPDATE orders SET status=?,paid=?,response=NULL WHERE id=? AND checkout_mode='sandbox' AND paid IS NULL AND ? IN ('paid','expired')`,
         status,
         status === 'paid' ? Date.now() : null,
         id,
@@ -145,14 +146,14 @@ async function admin(req, env, path, ctx) {
     const [totals, rows, attempts, mac, production] = await env.DB.batch([
       db(
         `SELECT count(*) total,
-          coalesce(sum(CASE WHEN live_payment=1 AND paid IS NOT NULL THEN 1 ELSE 0 END),0) paid,
-          coalesce(sum(CASE WHEN live_payment=1 AND paid IS NOT NULL THEN amount ELSE 0 END),0) revenue,
+          coalesce(sum(CASE WHEN live_payment=1 AND status='paid' AND paid IS NOT NULL THEN 1 ELSE 0 END),0) paid,
+          coalesce(sum(CASE WHEN live_payment=1 AND status='paid' AND paid IS NOT NULL THEN amount ELSE 0 END),0) revenue,
           coalesce(sum(CASE WHEN live_payment=0 AND paid IS NOT NULL THEN 1 ELSE 0 END),0) sandbox_paid
           FROM orders WHERE authorized_test=0 AND expires>?`,
         now,
       ),
       db(
-        `SELECT o.id,o.created,o.expires,o.method,o.amount,o.status,o.paid,o.authorized_test,o.live_payment,j.stage,j.started,j.ended,j.until_ms,j.reason,j.metrics,j.attempt,m.state mail_state,m.reason mail_reason,m.attempts mail_attempts,m.sent mail_sent FROM orders o LEFT JOIN jobs j ON o.id=j.id LEFT JOIN video_mail m ON m.job=o.id WHERE o.expires>? ORDER BY created DESC LIMIT 200`,
+        `SELECT o.id,o.created,o.expires,o.method,o.amount,o.status,o.paid,o.authorized_test,o.live_payment,o.checkout_mode,j.stage,j.started,j.ended,j.until_ms,j.reason,j.metrics,j.attempt,m.state mail_state,m.reason mail_reason,m.attempts mail_attempts,m.sent mail_sent FROM orders o LEFT JOIN jobs j ON o.id=j.id LEFT JOIN video_mail m ON m.job=o.id WHERE o.expires>? ORDER BY created DESC LIMIT 200`,
         now,
       ),
       db(
@@ -178,10 +179,11 @@ async function admin(req, env, path, ctx) {
       })),
       mac: mac.results[0],
       production: production.results[0],
-      configuration: { checkout: 'closed', email: !!(env.RESEND_API_KEY && env.EMAIL_FROM && env.PUBLIC_ORIGIN) },
+      configuration: { checkout: paymentConfig(env,new URL(req.url).origin).card||paymentConfig(env,new URL(req.url).origin).pix?'open':'closed', payments:paymentConfig(env,new URL(req.url).origin), email: !!(env.RESEND_API_KEY && env.EMAIL_FROM && env.PUBLIC_ORIGIN) },
       retention: Math.min(90, Math.max(1, Number(env.RETENTION_DAYS) || 7)),
     })
   }
+  if (['/api/admin/live-card','/api/admin/live-pix'].includes(path)) return livePayment(req,env,path,{admin:true})
   const data = await body(req)
   if (path === '/api/admin/detail') {
     const row = await db('SELECT details,authorized_test FROM orders WHERE id=? AND expires>?', data.id, now).first()
@@ -210,7 +212,7 @@ async function admin(req, env, path, ctx) {
   }
   if (path === '/api/admin/retry') {
     const job = await db(
-      `UPDATE jobs SET stage='queued',available=0,reason=NULL,ended=NULL,lease=NULL,until_ms=NULL WHERE id=? AND stage IN ('failed','manual_review','ready') AND id IN (SELECT id FROM orders WHERE (paid IS NOT NULL OR authorized_test=1) AND expires>?) RETURNING id`,
+      `UPDATE jobs SET stage='queued',available=0,reason=NULL,ended=NULL,lease=NULL,until_ms=NULL WHERE id=? AND stage IN ('failed','manual_review','ready') AND id IN (SELECT id FROM orders WHERE ((paid IS NOT NULL AND status='paid') OR authorized_test=1) AND expires>?) RETURNING id`,
       data.id,
       now,
     ).first()
@@ -225,7 +227,7 @@ async function link(env, id, extra = {}) {
     Date.now() + Math.max(1, Number(env.LINK_HOURS) || 48) * 3600000
   const row = await sql(
     env,
-    `INSERT INTO links SELECT ?,j.id,min(?,o.expires) FROM jobs j JOIN orders o ON j.id=o.id WHERE j.id=? AND j.stage='ready' AND o.expires>? RETURNING expires`,
+    `INSERT INTO links SELECT ?,j.id,min(?,o.expires) FROM jobs j JOIN orders o ON j.id=o.id WHERE j.id=? AND j.stage='ready' AND ((o.paid IS NOT NULL AND o.status='paid') OR o.authorized_test=1) AND o.expires>? RETURNING expires`,
     await hash(token),
     expires,
     id,
@@ -239,7 +241,7 @@ async function watch(req, env, path) {
   if (!/^\/api\/watch\/[a-f0-9]{64}$/.test(path)) return error(404)
   const row = await sql(
     env,
-    `SELECT object_key FROM links JOIN jobs ON jobs.id=links.job WHERE links.hash=? AND links.expires>? AND jobs.stage='ready'`,
+    `SELECT object_key FROM links JOIN jobs ON jobs.id=links.job JOIN orders o ON o.id=jobs.id WHERE links.hash=? AND links.expires>? AND jobs.stage='ready' AND ((o.paid IS NOT NULL AND o.status='paid') OR o.authorized_test=1)`,
     await hash(path.split('/').pop()),
     Date.now(),
   ).first()
@@ -275,7 +277,7 @@ async function delivery(req, env) {
   if (req.headers.get('origin') !== new URL(req.url).origin) return error(403)
   const row = await sql(
     env,
-    `SELECT j.id,j.stage,j.reason,o.details,o.paid,o.live_payment,o.authorized_test,m.state mail_state FROM orders o JOIN jobs j ON o.id=j.id LEFT JOIN video_mail m ON m.job=j.id WHERE o.id=? AND session=? AND paid IS NOT NULL AND o.expires>?`,
+    `SELECT j.id,j.stage,j.reason,o.details,o.paid,o.live_payment,o.authorized_test,m.state mail_state FROM orders o JOIN jobs j ON o.id=j.id LEFT JOIN video_mail m ON m.job=j.id WHERE o.id=? AND session=? AND paid IS NOT NULL AND o.status='paid' AND o.expires>?`,
     req.headers.get('x-order-id'),
     req.headers.get('x-session-id'),
     Date.now(),
@@ -316,7 +318,7 @@ async function internal(req, env, path, ctx) {
     const job = await db(
       `UPDATE jobs SET lease=?,until_ms=?,attempt=attempt+1,stage='processing',started=?,ended=NULL,reason=NULL
    WHERE id=(SELECT j.id FROM jobs j JOIN orders o ON j.id=o.id
-    WHERE (o.paid IS NOT NULL OR o.authorized_test=1) AND o.expires>? AND j.available<=?
+    WHERE ((o.paid IS NOT NULL AND o.status='paid') OR o.authorized_test=1) AND o.expires>? AND j.available<=?
     AND (j.stage='queued' OR j.until_ms<=?) AND NOT EXISTS(SELECT 1 FROM jobs WHERE until_ms>?)
     ORDER BY o.created LIMIT 1) RETURNING id,attempt`,
       lease,
@@ -342,7 +344,7 @@ async function internal(req, env, path, ctx) {
   const lease = req.headers.get('x-lease')
   if (!lease) return error(409)
   const where =
-    ' WHERE id=? AND lease=? AND until_ms>? AND id IN (SELECT id FROM orders WHERE expires>?)'
+    ` WHERE id=? AND lease=? AND until_ms>? AND id IN (SELECT id FROM orders WHERE expires>? AND ((paid IS NOT NULL AND status='paid') OR authorized_test=1))`
   const active = () => [id, lease, Date.now(), Date.now()]
   const row = await db('SELECT * FROM jobs' + where, ...active()).first()
   if (!row) {
@@ -514,6 +516,7 @@ export default {
         if (!(await allowed(req, env, 'watch', 240))) return error(429)
         return await watch(req, env, path)
       }
+      if (path==='/api/checkout/config' && req.method==='GET') return livePayment(req,env,path)
       if (req.method !== 'POST') return error(405)
       if (
         !(await allowed(
@@ -531,9 +534,10 @@ export default {
         !(await allowed(req, env, 'create', 10))
       )
         return error(429)
-      // Public storefront is pre-launch. Existing sandbox orders can still be reconciled.
-      // Real payments require verified live-mode webhooks and an explicit implementation.
-      if (['/api/checkout', '/api/pix'].includes(path)) return error(503)
+      if (['/api/checkout','/api/pix','/api/checkout/status','/api/webhooks/stripe-live','/api/webhooks/abacatepay-live'].includes(path)) {
+        const response=await livePayment(req,env,path)
+        if(response)return response
+      }
       return await payments(req, env, path)
     } catch (e) {
       return error(

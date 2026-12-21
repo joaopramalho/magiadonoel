@@ -88,7 +88,7 @@ export async function dispatchMail(env, id, send = fetch) {
     WHERE job=? AND available<=? AND state IN ('pending','sending')
     AND EXISTS (SELECT 1 FROM jobs j JOIN orders o ON o.id=j.id
       WHERE j.id=video_mail.job AND j.stage='ready' AND o.expires>?
-      AND (o.paid IS NOT NULL OR o.authorized_test=1)) RETURNING *`,
+      AND ((o.paid IS NOT NULL AND o.status='paid') OR o.authorized_test=1)) RETURNING *`,
     now+120000, now, id, now, now).first()
   if (!row) return
   const finish = (state, reason=null, next=0) => sql(env,

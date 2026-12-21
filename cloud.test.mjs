@@ -2,7 +2,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import { readFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import Stripe from 'stripe'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -17,7 +17,9 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
   const admin = crypto.randomUUID(),
     mac = crypto.randomUUID(),
     secret = crypto.randomUUID()
-  let emails = 0
+  let emails = 0, cardCreates = 0, pixCreates = 0
+  const liveSecret='whsec_fixture_live', pixSecret='fixture-secret-with-at-least-32-characters'
+  const pixOrders=new Map()
   const mf = new Miniflare(
     convertV4MiniflareOptions({
       workers: [
@@ -39,8 +41,29 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
             GENERATOR_TOKEN: mac,
             STRIPE_WEBHOOK_SECRET: secret,
             STRIPE_SECRET_KEY: 'sk_test_fixture',
+            STRIPE_LIVE_KEY:'rk_live_fixture', STRIPE_LIVE_WEBHOOK_SECRET:liveSecret,
+            ABACATEPAY_LIVE_KEY:'abc_prod_fixture', ABACATEPAY_LIVE_WEBHOOK_SECRET:pixSecret,
           },
           outboundService: async (req) => {
+            if(req.url==='https://api.stripe.com/v1/checkout/sessions'){
+              cardCreates++
+              const fields=new URLSearchParams(await req.text())
+              assert.equal(fields.get('line_items[0][price_data][unit_amount]'),'2490')
+              assert.equal(req.headers.get('authorization'),'Bearer rk_live_fixture')
+              const id=fields.get('client_reference_id')
+              assert.equal(req.headers.get('idempotency-key'),'magia-do-noel-live-'+id)
+              return Response.json({id:'cs_live_fixture',url:'https://checkout.stripe.com/c/pay/cs_live_fixture',livemode:true,mode:'payment',currency:'brl',amount_total:2490,client_reference_id:id,metadata:{product:'magia-do-noel'}})
+            }
+            if(req.url==='https://api.abacatepay.com/v2/transparents/create'){
+              pixCreates++
+              const {method,data}=await req.json()
+              assert.equal(method,'PIX');assert.equal(data.amount,2490)
+              assert.equal(req.headers.get('authorization'),'Bearer abc_prod_fixture')
+              const p={id:'pix_char_fixture',devMode:false,amount:2490,externalId:data.externalId,status:'PENDING',brCode:'fixture',brCodeBase64:'ZmFrZQ==',expiresAt:new Date(Date.now()+900000).toISOString()}
+              pixOrders.set(p.id,p)
+              return Response.json({success:true,data:p})
+            }
+            if(req.url==='https://api.abacatepay.com/v2/transparents/get?id=pix_char_fixture')return Response.json({success:true,data:pixOrders.get('pix_char_fixture')})
             if (req.url !== 'https://api.resend.com/emails') throw Error('offline')
             assert.equal(req.method, 'POST')
             const message = await req.json()
@@ -55,7 +78,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
   )
   t.after(() => mf.dispose())
   const db = await mf.getD1Database('DB')
-  const migrations = (readFileSync('migrations/0001_orders.sql', 'utf8') + '\n' + readFileSync('migrations/0002_video_email.sql', 'utf8')).replace(
+  const migrations = (readFileSync('migrations/0001_orders.sql', 'utf8') + '\n' + readFileSync('migrations/0002_video_email.sql', 'utf8') + '\n' + readFileSync('migrations/0003_live_checkout.sql', 'utf8')).replace(
     /BEGIN[\s\S]*?END;/g,
     (s) => s.replaceAll(';', '~') + ';',
   )
@@ -281,5 +304,58 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
       )
     },
   )
-})
 
+  await t.test('checkout live fechado ao público, sessão Stripe real somente via admin',async()=>{
+    const cfg=await (await request('checkout/config',null,{}, {},'GET')).json()
+    assert.deepEqual(cfg,{card:false,pix:false})
+    const order=crypto.randomUUID(), h={'x-order-id':order}
+    assert.equal((await request('checkout',null,fields,h)).status,503)
+    assert.equal((await request('admin/live-card',null,fields,h)).status,401)
+    const first=await request('admin/live-card',admin,fields,h)
+    assert.equal(first.status,200,await first.clone().text())
+    const {id:provider}=await first.json()
+    assert.equal(provider,'cs_live_fixture')
+    assert.equal((await request('admin/live-card',admin,fields,h)).status,200)
+    assert.equal(cardCreates,1)
+    const row=await db.prepare('SELECT checkout_mode,live_payment,paid FROM orders WHERE id=?').bind(order).first()
+    assert.deepEqual(row,{checkout_mode:'live',live_payment:0,paid:null})
+    const obj={id:provider,metadata:{product:'magia-do-noel'},client_reference_id:order,livemode:true,mode:'payment',currency:'brl',amount_total:2490,status:'complete',payment_status:'paid',payment_intent:'pi_live_fixture'}
+    const notify=async(object,livemode=true,type='checkout.session.completed',secret=liveSecret)=>{
+      const ev={livemode,type,data:{object}}
+      return request('webhooks/stripe-live',null,ev,{'stripe-signature':Stripe.webhooks.generateTestHeaderString({payload:JSON.stringify(ev),secret})})
+    }
+    assert.equal((await notify(obj,true,'checkout.session.completed','whsec_wrong')).status,400)
+    assert.equal((await notify({...obj,amount_total:1})).status,400)
+    assert.equal((await notify({...obj,livemode:false},false)).status,200)
+    assert.equal((await notify({...obj,payment_status:'unpaid'})).status,200)
+    assert.equal((await db.prepare('SELECT count(*) n FROM jobs').first()).n,0)
+    for(let i=0;i<2;i++)assert.equal((await notify(obj)).status,200)
+    assert.equal((await db.prepare('SELECT count(*) n FROM jobs').first()).n,1)
+    const session={'x-order-id':order,'x-session-id':provider}
+    assert.deepEqual(await (await request('checkout/status',null,{},session)).json(),{paid:true,status:'paid',live:true})
+    assert.equal((await request('checkout/status',null,{}, {...session,'x-session-id':'wrong'})).status,404)
+    assert.equal((await notify({payment_intent:'pi_live_fixture'},true,'charge.refunded')).status,200)
+    assert.equal((await db.prepare('SELECT status FROM orders WHERE id=?').bind(order).first()).status,'refunded')
+    assert.equal(await claim(),null)
+  })
+  await t.test('Pix live confirma origem, valor e status consultado diretamente no gateway',async()=>{
+    const order=crypto.randomUUID(), h={'x-order-id':order}
+    assert.equal((await request('pix',null,fields,h)).status,503)
+    const first=await request('admin/live-pix',admin,fields,h)
+    assert.equal(first.status,200,await first.clone().text())
+    assert.equal((await request('admin/live-pix',admin,fields,h)).status,200)
+    assert.equal(pixCreates,1)
+    const p=pixOrders.get('pix_char_fixture')
+    const publicKey='t9dXRhHHo3yDEj5pVDYz0frf7q6bMKyMRmxxCPIPp3RCplBfXRxqlC6ZpiWmOqj4L63qEaeUOtrCI8P0VMUgo6iIga2ri9ogaHFs0WIIywSMg0q7RmBfybe1E5XJcfC4IW3alNqym0tXoAKkzvfEjZxV6bE0oG2zJrNNYmUCKZyV0KZ3JS8Votf9EAWWYdiDkMkpbMdPggfh1EqHlVkMiTady6jOR3hyzGEHrIz2Ret0xHKMbiqkr9HS1JhNHDX9'
+    const event={id:'log_fixture',event:'transparent.completed',apiVersion:2,devMode:false,data:{transparent:{...p,status:'PAID'},payerInformation:{method:'PIX'}}}
+    const hook=async(secret,ev=event)=>request('webhooks/abacatepay-live',null,ev,{'x-webhook-secret':secret,'x-webhook-signature':createHmac('sha256',publicKey).update(JSON.stringify(ev)).digest('base64')})
+    assert.equal((await hook('wrong')).status,401)
+    assert.equal((await hook(pixSecret)).status,200) // provider still pending, so do not generate
+    assert.equal((await db.prepare('SELECT live_payment FROM orders WHERE id=?').bind(order).first()).live_payment,0)
+    p.status='PAID'
+    for(let i=0;i<2;i++)assert.equal((await hook(pixSecret)).status,200)
+    assert.equal((await db.prepare('SELECT live_payment FROM orders WHERE id=?').bind(order).first()).live_payment,1)
+    assert.equal((await db.prepare('SELECT count(*) n FROM jobs WHERE id=?').bind(order).first()).n,1)
+    assert.equal((await claim()).order.order_id,order)
+  })
+})

@@ -1,5 +1,4 @@
 import {seller, policies} from './legal.ts'
-export const checkoutOpen = false // Live checkout has not been implemented; do not disguise sandbox charges.
 export const theme={name:'Magia do Noel',poster:'/miguel-poster.webp',sample:'/exemplo-miguel.mp4',audio:'',support:'',family:'/familia.webp',price:24.90,product:'Mensagem Especial do Papai Noel',title:'O Papai Noel chama seu filho ou neto',accent:'pelo nome.',description:'Surpreenda a criança com uma mensagem de Natal feita para ela, com sua idade, uma conquista e seu sonho de Natal.',cta:'Criar meu vídeo'}
 export const price=theme.price.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 export const steps=['Para quem é essa surpresa?','Como o Papai Noel deve chamar a criança?','Quantos anos a criança tem?','Qual conquista encheu você de orgulho este ano?','Qual é o sonho de Natal da criança?','Uma carta do Papai Noel','Quem vai receber o vídeo?']
@@ -10,7 +9,7 @@ export const how=['Conte sobre a criança','O Papai Noel prepara a mensagem','Re
 export const faq=[
 ['Como vou receber o vídeo?','Assim que estiver pronto, você poderá assistir nesta página e receberá um link no seu e-mail. Não precisa ficar com o site aberto. Baixe o arquivo para guardar e enviar pelo WhatsApp.'],
 ['O Papai Noel fala o nome da criança mesmo?','Sim. Veja o vídeo do Miguel na página inicial. Ao criar o seu, informe o nome e a idade. Você também pode incluir uma conquista e um sonho de Natal.'],
-['Qual é o valor? Preciso pagar todo mês?','Não. O valor de '+price+' é um pagamento único por vídeo personalizado, sem assinatura. '+(checkoutOpen?'Confira as formas de pagamento ao finalizar o pedido.':'As compras ainda não estão abertas.')],
+['Qual é o valor? Preciso pagar todo mês?','Não. O valor de '+price+' é um pagamento único por vídeo personalizado, sem assinatura. Confira as formas disponíveis ao finalizar o pedido.'],
 ['Preciso enviar uma foto da criança?','Não. Também não pedimos voz, endereço, escola ou data de nascimento.'],
 ['Posso fazer para meu neto ou neta?','Claro! Você pode fazer para seu filho, neto, afilhado ou outra criança querida. Cada vídeo é feito para uma criança.'],
 ['Posso assistir e enviar pelo WhatsApp?','Sim! Você pode assistir no celular, baixar o vídeo e enviar o arquivo pelo WhatsApp para a família. Também é possível compartilhar o link enquanto ele estiver válido.'],
