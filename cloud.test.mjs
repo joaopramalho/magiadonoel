@@ -91,7 +91,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
   )
   t.after(() => mf.dispose())
   const db = await mf.getD1Database('DB')
-  const migrations = (readFileSync('migrations/0001_orders.sql', 'utf8') + '\n' + readFileSync('migrations/0002_video_email.sql', 'utf8') + '\n' + readFileSync('migrations/0003_live_checkout.sql', 'utf8') + '\n' + readFileSync('migrations/0004_infinitepay.sql', 'utf8')).replace(
+  const migrations = (readFileSync('migrations/0001_orders.sql', 'utf8') + '\n' + readFileSync('migrations/0002_video_email.sql', 'utf8') + '\n' + readFileSync('migrations/0003_live_checkout.sql', 'utf8') + '\n' + readFileSync('migrations/0004_infinitepay.sql', 'utf8') + '\n' + readFileSync('migrations/0005_meta_purchases.sql', 'utf8')).replace(
     /BEGIN[\s\S]*?END;/g,
     (s) => s.replaceAll(';', '~') + ';',
   )
@@ -348,7 +348,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
     for(let i=0;i<2;i++)assert.equal((await notify(obj)).status,200)
     assert.equal((await db.prepare('SELECT count(*) n FROM jobs').first()).n,1)
     const session={'x-order-id':order,'x-session-id':provider}
-    assert.deepEqual(await (await request('checkout/status',null,{},session)).json(),{paid:true,status:'paid',live:true})
+    assert.deepEqual(await (await request('checkout/status',null,{},session)).json(),{paid:true,status:'paid',live:true,amount:2490})
     assert.equal((await request('checkout/status',null,{}, {...session,'x-session-id':'wrong'})).status,404)
     assert.equal((await notify({payment_intent:'pi_live_fixture'},true,'charge.refunded')).status,200)
     assert.equal((await db.prepare('SELECT status FROM orders WHERE id=?').bind(order).first()).status,'refunded')
@@ -400,7 +400,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
     const session2={...h2,'x-session-id':second.id}
     assert.equal((await request('checkout/status',null,proof,session)).status,200) // paid old order only
     assert.equal((await request('checkout/status',null,{...proof,transaction_nsu:p.transaction},session2)).status,400)
-    assert.deepEqual(await (await request('checkout/status',null,proof,session2)).json(),{paid:true,status:'paid',live:true})
+    assert.deepEqual(await (await request('checkout/status',null,proof,session2)).json(),{paid:true,status:'paid',live:true,amount:2490})
     assert.equal((await db.prepare('SELECT provider_capture FROM orders WHERE id=?').bind(other).first()).provider_capture,'credit_card')
     assert.equal((await request('admin/infinitepay-refund',null,{id:other})).status,401)
     assert.equal((await request('admin/infinitepay-refund',admin,{id:other})).status,200)

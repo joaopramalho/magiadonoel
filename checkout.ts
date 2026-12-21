@@ -1,5 +1,5 @@
 import { save, type blank } from './services'
-import { purchase } from './pixel'
+import { purchase, consent } from './pixel'
 import { theme } from './product'
 
 const orderKey = 'noel-order',
@@ -7,9 +7,10 @@ const orderKey = 'noel-order',
   pixKey = 'noel-pix',
   stripeKey = 'noel-stripe-url',
   infiniteKey='noel-infinitepay-url',
+  adminKey='noel-admin-payment',
   proofKey='noel-infinitepay-proof'
 export function clearCheckout() {
-  for (const k of [orderKey, sessionKey, pixKey, stripeKey, infiniteKey, proofKey]) sessionStorage.removeItem(k)
+  for (const k of [orderKey, sessionKey, pixKey, stripeKey, infiniteKey, proofKey, adminKey]) sessionStorage.removeItem(k)
 }
 export function currentPix() {
   return JSON.parse(sessionStorage.getItem(pixKey) || 'null')
@@ -21,6 +22,7 @@ async function request(path: string, data?: object) {
     headers: {
       'Content-Type': 'application/json',
       'X-Checkout-Amount': String(Math.round(theme.price*100)),
+      'X-Noel-Marketing': consent()==='yes'?'yes':'no',
       'X-Order-Id': sessionStorage.getItem(orderKey) || '',
       'X-Session-Id': sessionStorage.getItem(sessionKey) || '',
     },
@@ -64,11 +66,11 @@ export async function checkCheckout() {
   const id = sessionStorage.getItem(orderKey)
   let hint
   try{hint=JSON.parse(sessionStorage.getItem(proofKey)||'null')||undefined}catch{}
-  const { paid, status, live } = await request('checkout/status',hint)
+  const { paid, status, live, amount } = await request('checkout/status',hint)
   if (id !== sessionStorage.getItem(orderKey)) return 11
   if (paid === true) {
     sessionStorage.removeItem(proofKey)
-    if (live === true) purchase(id)
+    if (live === true && !sessionStorage.getItem(adminKey)) await purchase(id, amount)
     return 12
   }
   return status === 'expired' ? 16 : ['refunded','disputed'].includes(status) ? 18 : 11
@@ -119,6 +121,7 @@ export function openAdminCheckout(order:string,result:{id:string,url?:string,gat
   const pix=result.gateway==='infinitepay'
   if(!(pix?isInfiniteUrl(result.url):new URL(result.url).origin==='https://checkout.stripe.com'))return
   clearCheckout()
+  sessionStorage.setItem(adminKey,'1')
   sessionStorage.setItem(orderKey,order)
   sessionStorage.setItem(sessionKey,result.id)
   sessionStorage.setItem(pix?infiniteKey:stripeKey,result.url)

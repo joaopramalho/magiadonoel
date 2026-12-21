@@ -37,6 +37,7 @@
     ]
   },
   "vars": {
+    "META_PIXEL_ID": "1712342990568817",
     "RETENTION_DAYS": "7",
     "LINK_HOURS": "48",
     "SUPPORT_EMAIL": "atendimento@bonses.com.br"

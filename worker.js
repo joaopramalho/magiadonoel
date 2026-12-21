@@ -1,3 +1,4 @@
+import { revokeMarketing, retryMetaPurchases } from './meta-conversions.mjs'
 import { dispatchMail, retryMail, resendMail, recipient } from './video-mail.mjs'
 import { onRequestGet } from './functions/api/health.js'
 import { line } from './form.mjs'
@@ -532,6 +533,7 @@ export default {
       )
         return error(429)
       if (path.startsWith('/api/admin/')) return await admin(req, env, path, ctx)
+      if (path === '/api/marketing/revoke') { await revokeMarketing(req,env); return new Response(null,{status:204,headers:privateHeaders}) }
       if (path === '/api/delivery') return await delivery(req, env)
       if (
         ['/api/checkout', '/api/pix'].includes(path) &&
@@ -554,7 +556,10 @@ export default {
     }
   },
   async scheduled(event, env) {
-    if (event.cron === '*/5 * * * *') return retryMail(env)
+    if (event.cron === '*/5 * * * *') {
+      await Promise.all([retryMail(env),retryMetaPurchases(env).catch(()=>{})])
+      return
+    }
     const now = Date.now()
     const expired = await sql(
       env,

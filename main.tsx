@@ -50,7 +50,7 @@ useEffect(()=>{
   return ()=>window.removeEventListener("pageshow",reset)
 },[])
 useEffect(()=>{
-  const returned=rememberInfiniteReturn()
+  const returned=returnedFromPix
   track('PageView')
   if(returned){pick('Pix');go(resumeInfiniteUrl()?10:19);return}
   const hash=location.hash
@@ -62,7 +62,7 @@ useEffect(()=>{
       go(11)
       tell('O checkout foi fechado. Confira o pagamento antes de tentar novamente.')
     }
-  }
+  }else track('ViewContent')
 },[])
 async function checkout(){
   if(!checkoutOpen||!(pix?methods.pix:methods.card)){tell('O pagamento está temporariamente indisponível.');return}
@@ -164,7 +164,7 @@ const summary=<div className="summary"><b>{t.product}</b><p>{d.name?'Para '+d.na
 return <>
 {marketing&&<aside className="marketing"><p>Podemos usar o Meta Pixel para medir visitas e compras? A Meta receberá eventos e dados do navegador.</p>
 <button className="outline" onClick={()=>{setConsent(false);showMarketing(false)}}>Recusar</button>
-<button className="outline" onClick={()=>{setConsent(true);showMarketing(false)}}>Aceitar</button></aside>}
+<button className="outline" onClick={()=>{setConsent(true);if(n===0)track('ViewContent');showMarketing(false)}}>Aceitar</button></aside>}
 {!n?<Home checkoutOpen={checkoutOpen} go={go} open={v=>v==='Preferências de anúncios'?showMarketing(true):open(v)}/>:<>
 <header><div className="wrap nav"><Logo home={()=>go(0)}/><button onClick={()=>go(n===17?0:17)}>{n===17?'Início':'Meu pedido'}</button></div></header>
 <main className={"flow step"+n} key={n}>
@@ -243,6 +243,7 @@ return <>
 </main></>}
 {modal&&<Modal title={modal==='Assistir exemplo'?'O vídeo do Miguel':modal} close={()=>open('')}>{modal==='Assistir exemplo'?<><div className="sample-player"><Player start={location.hash!=='#exemplo'}/></div><p className="sample-note">Miguel, 6 anos · 40 segundos. No seu vídeo, o Papai Noel falará o nome e os detalhes da sua criança.</p>{action(n===6?'Voltar à minha carta':'Criar meu vídeo por '+price,()=>n===6?open(''):go(1),true)}</>:policies[modal]?<><LegalContent title={modal}/><a className="link" href={policies[modal].path} target="_blank" rel="noreferrer">Abrir documento completo</a></>:<><p>{info[modal]}</p>{modal===support&&<><a className="primary" href={'mailto:'+seller.email}>Enviar e-mail</a>{action('Ver meu pedido',()=>go(17))}<a className="link" href="/reembolso" target="_blank" rel="noreferrer">Solicitar reembolso</a></>}</>}</Modal>}
 </>}
+const returnedFromPix=['/','/pagamento/retorno'].includes(location.pathname)&&rememberInfiniteReturn()
 const currentPath=location.pathname.replace(/\/$/,'') || '/'
 const policyTitle=Object.keys(policies).find(k=>policies[k].path===currentPath)
 if(policyTitle)document.title=policyTitle+' | Magia do Noel'

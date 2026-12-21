@@ -67,7 +67,7 @@ O checkout separa os pedidos de sandbox e live antes de chamar os gateways. O se
 
 ## Meta Pixel
 
-Opcional. Configure `VITE_META_PIXEL_ID` com um pixel de teste separado e refaça o build. O site pede autorização antes de carregar o script. A preferência pode ser alterada no rodapé. Desative correspondência avançada automática e eventos automáticos na Meta. Não envie dados reais de crianças. Os eventos incluem PageView, ViewContent, InitiateCheckout, etapas e Purchase após a API confirmar o pagamento na aba. A compra é deduplicada no armazenamento local por pedido. Compras de sandbox não emitem Purchase. Não há Conversions API para pagamentos sem retorno ao site.
+Opcional. Configure `VITE_META_PIXEL_ID` com um pixel de teste separado e refaça o build. O site pede autorização antes de carregar o script. A preferência pode ser alterada no rodapé. Desative correspondência avançada automática e eventos automáticos na Meta. Não envie dados reais de crianças. Os eventos incluem PageView, ViewContent, InitiateCheckout, etapas e Purchase após a API confirmar o pagamento na aba. A compra é deduplicada no armazenamento local por pedido. Compras de sandbox não emitem Purchase. Opcionalmente, configure o secret de runtime META_CAPI_ACCESS_TOKEN no Worker (nunca VITE_). O ID META_PIXEL_ID deve corresponder ao VITE_META_PIXEL_ID de build. Aplique a migration 0005_meta_purchases.sql. O cron de cinco minutos envia Purchase confirmado via CAPI para compradores que autorizaram marketing no checkout, com o mesmo event ID do navegador. Atribuição usa somente dados técnicos e cookies de publicidade, sem e-mail, nome ou detalhes da criança. Sem secret, a CAPI permanece desativada; o Pixel continua operando.
 
 ## Antes de produção
 

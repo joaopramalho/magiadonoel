@@ -15,7 +15,7 @@ export type Actions={go:(n:number,name?:string)=>void,open:(s:string)=>void,chec
 export function Home({go,open,checkoutOpen}:Actions){
 const [stick,sticky]=useState(false)
 const buy=useRef<HTMLButtonElement>(null)
-useEffect(()=>{track('ViewContent');function scroll(){
+useEffect(()=>{function scroll(){
 const occupied=Array.from(document.querySelectorAll('.personalize .primary,.pricing .primary,.end .primary')).some(el=>{
 const r=el.getBoundingClientRect()
 return r.top<window.innerHeight+10&&r.bottom>0
