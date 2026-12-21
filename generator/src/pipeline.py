@@ -226,7 +226,7 @@ def process(cfg, order, ledger, tmp, remote, http):
                 external = sync.create(base, tracks[0], intro_key)
             except Review as exc:
                 if str(exc) in ("varg_budget", "varg_balance", "varg_quote_format",
-                                "varg_key", "varg_credits", "download_host"):
+                                "varg_key", "varg_credits", "varg_quote_invalid", "download_host"):
                     ledger.release_unsubmitted(row)
                 raise
             except Exception as exc:

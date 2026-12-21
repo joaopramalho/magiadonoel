@@ -58,11 +58,24 @@ class Varg:
     def quote(self, video, audio):
         payload = {"model": "sync_v2", "prompt": "talking head, natural lip sync",
                    "files": [self.upload(video, "video/mp4"), self.upload(audio, "audio/wav")]}
-        result = self.api("POST", "/estimate", json=payload)
-        for field in ("estimated_credits", "cost_credits", "credits", "estimated_cost_credits"):
-            if field in result:
-                return payload, credits(result[field])
-        raise Review("varg_quote_format")
+        # Varg SDK examples/api/05-estimate-cost.mjs, single-item batch.
+        item = {"tool": "video", "model": payload["model"],
+                "params": {"prompt": payload["prompt"], "files": payload["files"]}}
+        try:
+            result = self.api("POST", "/estimate", json={"items": [item]})
+        except ValueError as exc:
+            raise Review("varg_quote_format") from exc
+        items = result.get("items") if isinstance(result, dict) else None
+        if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
+            raise Review("varg_quote_format")
+        priced = items[0]
+        if (priced.get("valid", True) is not True or priced.get("model") != payload["model"]
+                or priced.get("capability", "video") != "video"):
+            raise Review("varg_quote_invalid")
+        total = credits(result.get("total_credits"))
+        if total == 0 or total != credits(priced.get("credits")):
+            raise Review("varg_quote_invalid")
+        return payload, total
 
     def create(self, video, audio, key):
         self.cfg.check_paid()

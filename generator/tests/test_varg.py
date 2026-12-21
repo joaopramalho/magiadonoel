@@ -24,7 +24,9 @@ class VargTest(unittest.TestCase):
                             elevenlabs_api_key="test", max_daily_cost_usd=1,
                             max_cost_per_order_usd=0.6, usd_per_1000_chars=0.08, brl_per_usd=5)
         self.log = []
-        self.quote = {"credits": 50}
+        self.quote = {"total_credits": 50, "total_usd": 0.50, "items": [
+            {"model": "sync_v2", "capability": "video", "credits": 50, "valid": True}
+        ]}
         self.balance = 200
         self.url = "https://s3.varg.ai/o/out.mp4"
         http = httpx.Client(transport=httpx.MockTransport(self.respond))
@@ -42,7 +44,9 @@ class VargTest(unittest.TestCase):
             self.assertEqual(r.content, b"sample")
             data = {"url": "https://s3.varg.ai/o/input"}
         elif p == "/v2/estimate":
-            self.payload = json.loads(r.content)
+            item, = json.loads(r.content)["items"]
+            self.assertEqual(item["tool"], "video")
+            self.payload = {"model": item["model"], **item["params"]}
             self.assertEqual(self.payload["model"], "sync_v2")
             self.assertEqual(len(self.payload["files"]), 2)
             data = self.quote
@@ -72,11 +76,30 @@ class VargTest(unittest.TestCase):
         self.assertFalse(self.log)
 
     def test_budget(self):
-        for quote, reason in [({"credits": 51}, "varg_budget"), ({}, "varg_quote_format")]:
-            self.quote = quote
-            with self.assertRaisesRegex(Review, reason):
+        self.quote["total_credits"] = self.quote["items"][0]["credits"] = 51
+        with self.assertRaisesRegex(Review, "varg_budget"):
+            self.create()
+        self.assertNotIn("/v2/tools/video/call", self.log)
+
+    def test_unpriced_or_inconsistent(self):
+        for bad in ({"valid": False, "credits": 0}, {"credits": 0},
+                    {"credits": 49}, {"model": "other"}, {"credits": True}):
+            self.quote["items"][0] = {"model": "sync_v2", **bad}
+            self.quote["total_credits"] = 0 if bad.get("credits") == 0 else 50
+            with self.assertRaises(Review):
                 self.create()
         self.assertNotIn("/v2/tools/video/call", self.log)
+
+    def test_unknown_format(self):
+        for self.quote in ({}, None, {"credits": 50}, {"items": []}):
+            with self.assertRaisesRegex(Review, "varg_quote_format"):
+                self.create()
+        self.assertNotIn("/v2/tools/video/call", self.log)
+
+    def test_quote_only(self):
+        _, cost = self.client.quote(self.sample, self.sample)
+        self.assertEqual(cost, 50)
+        self.assertEqual(self.log, ["/v2/files", "/v2/files", "/v2/estimate"])
 
     def test_no_balance(self):
         self.balance = 49
