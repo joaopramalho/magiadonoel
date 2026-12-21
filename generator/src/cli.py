@@ -65,7 +65,8 @@ def doctor(s):
     print("Modo:", s.generation_mode, "mock:", s.mock)
     if not s.mock:
         check("Credenciais e limites", lambda: s.check_paid() is None)
-        for url in ["https://api.elevenlabs.io", "https://api.sync.so"]:
+        lip_host = "https://api.varg.ai" if s.lipsync_provider == "varg" else "https://api.sync.so"
+        for url in ["https://api.elevenlabs.io", lip_host]:
             check(url, lambda url=url: httpx.head(url, timeout=5).status_code < 500)
     if s.generation_mode == "worker" or s.generator_token:
 

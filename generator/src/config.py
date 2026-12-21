@@ -66,7 +66,10 @@ class Settings(BaseSettings):
     speed: float = Field(1, ge=0.7, le=1.2)
     language: Literal["pt"] = "pt"
     output_format: str = Field("mp3_44100_128", pattern=r"^mp3_\d+_\d+$")
-    lipsync_provider: Literal["sync"] = "sync"
+    lipsync_provider: Literal["sync", "varg"] = "sync"
+    varg_api_key: SecretStr = SecretStr("")
+    varg_download_hosts: str = "s3.varg.ai"
+    varg_max_credits: int = Field(50, gt=0)
     sync_api_key: SecretStr = SecretStr("")
     sync_model: Literal["lipsync-2"] = "lipsync-2"
     sync_download_hosts: str = ""
@@ -102,8 +105,8 @@ class Settings(BaseSettings):
         if not self.allow_paid_api_calls or not all(
             [
                 self.elevenlabs_api_key,
-                self.sync_api_key,
-                self.sync_download_hosts,
+                self.varg_api_key if self.lipsync_provider == "varg" else self.sync_api_key,
+                self.varg_download_hosts if self.lipsync_provider == "varg" else self.sync_download_hosts,
                 re.fullmatch(r"[\w-]+", self.elevenlabs_voice_id),
             ]
         ):
@@ -113,7 +116,7 @@ class Settings(BaseSettings):
                 self.max_cost_per_order_usd,
                 self.max_daily_cost_usd,
                 self.usd_per_1000_chars,
-                self.usd_per_sync_second,
+                self.varg_max_credits if self.lipsync_provider == "varg" else self.usd_per_sync_second,
                 self.brl_per_usd,
             )
             <= 0

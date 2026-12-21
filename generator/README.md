@@ -47,9 +47,28 @@ As falas são encurtadas antes da síntese quando possível. O áudio pode ser a
 Chamadas pagas exigem **ALLOW_PAID_API_CALLS=true** e modo local ou worker explícito. Não habilite isso em uma fila pública de demonstração. Inclusive testes administrativos e pagamentos confirmados em sandbox podem acionar geração paga quando habilitada.
 
 1. Configure ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID e o modelo da voz aprovada. Confira STABILITY, SIMILARITY, STYLE, SPEED, LANGUAGE=pt e OUTPUT_FORMAT. O modelo padrão é uma configuração inicial, não há confirmação de que foi o modelo da voz fornecida.
-2. Configure SYNC_API_KEY, LIPSYNC_PROVIDER=sync, SYNC_MODEL=lipsync-2 e SYNC_DOWNLOAD_HOSTS com hosts HTTPS exatos autorizados pelo fornecedor separados por vírgula, sem esquema, espaços, curingas ou caminhos. A chave da API não acompanha o download. Redirecionamentos são recusados. O limite de polling padrão é 600 s.
-3. Preencha USD_PER_1000_CHARS, USD_PER_SYNC_SECOND e BRL_PER_USD conforme seu plano e câmbio. Configure MAX_COST_PER_ORDER_USD e MAX_DAILY_COST_USD positivos. Zero bloqueia o uso pago. O cálculo é caracteres × preço por mil ÷ 1000 + segundos × preço por segundo, multiplicado pelo câmbio para BRL. A estimativa exclui infraestrutura, gateway, impostos, arredondamentos e mensalidades.
+2. Para Sync direto, configure SYNC_API_KEY, LIPSYNC_PROVIDER=sync, SYNC_MODEL=lipsync-2 e SYNC_DOWNLOAD_HOSTS com hosts HTTPS exatos autorizados pelo fornecedor separados por vírgula, sem esquema, espaços, curingas ou caminhos. A chave da API não acompanha o download. Redirecionamentos são recusados. O limite de polling padrão é 600 s.
+3. Preencha USD_PER_1000_CHARS, USD_PER_SYNC_SECOND (somente Sync direto) e BRL_PER_USD conforme seu plano e câmbio. Configure MAX_COST_PER_ORDER_USD e MAX_DAILY_COST_USD positivos. Zero bloqueia o uso pago. O cálculo é caracteres × preço por mil ÷ 1000 + segundos × preço por segundo, multiplicado pelo câmbio para BRL. A estimativa exclui infraestrutura, gateway, impostos, arredondamentos e mensalidades.
 4. Antes de usar dados reais, homologue uma amostra fictícia autorizada e confira os valores no painel dos fornecedores. As integrações foram conferidas com a documentação dos SDKs oficiais elevenlabs 2.85.0 e syncsdk 0.5.0 e respostas simuladas. Consulte [ElevenLabs](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps) e [Sync](https://docs.sync.so/) para o contrato do seu plano.
+
+### Varg com Sync v2
+
+Para usar [sync_v2](https://varg.ai/models/sync_v2) na abertura de oito segundos, edite o arquivo local generator/.env. Mantenha a chave fora do Git e da Cloudflare.
+
+```dotenv
+GENERATION_MODE=mock
+ALLOW_PAID_API_CALLS=false
+LIPSYNC_PROVIDER=varg
+VARG_API_KEY=
+VARG_DOWNLOAD_HOSTS=s3.varg.ai
+VARG_MAX_CREDITS=50
+```
+
+Preencha VARG_API_KEY e execute `make varg-quote`. Esse comando consulta o saldo, envia a abertura e o áudio de exemplo do Miguel à Varg e pede uma estimativa sem iniciar geração. Se o formato da estimativa ou o domínio de mídia forem desconhecidos, confira o contrato da API antes de prosseguir. Autorize apenas hosts exatos de confiança.
+
+Para uma geração paga, configure a voz ElevenLabs, USD_PER_1000_CHARS, BRL_PER_USD e limites positivos por pedido e por dia. O gerador reserva o teto de créditos dividido por 100 em dólares por abertura sem cache. Essa reserva é conservadora. O preço final deve ser conferido no painel da Varg. A voz pode ser cobrada antes da consulta de preço da abertura. O gerador bloqueia a submissão do vídeo se faltar saldo ou se a cotação exceder o teto.
+
+Com os valores revisados, rode uma vez `GENERATION_MODE=local ALLOW_PAID_API_CALLS=true make generate INPUT=fixtures/miguel.json`. Confira o vídeo e o custo antes de ativar a fila. A integração foi testada com respostas simuladas.
 
 ### Cache, tentativas e recuperação
 

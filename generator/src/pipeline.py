@@ -11,6 +11,7 @@ import httpx
 from .config import ROOT, Review
 from .providers import ElevenLabs, Sync, offline
 from .render import AUDIO, SCENES, duration, fit_audio, render, validate
+from .varg import Varg
 from .storage import Cache, Ledger, digest, fingerprint, locked, purge
 
 VERSION = "1.0"
@@ -127,7 +128,7 @@ def process(cfg, order, ledger, tmp, remote, http):
 
     stage("generating_voice")
     voice = ElevenLabs(cfg, http)
-    sync = Sync(cfg, http, ledger)
+    sync = (Varg if cfg.lipsync_provider == "varg" else Sync)(cfg, http, ledger)
     cache = Cache(ledger, remote)
     scripts_by_scene = scripts(order)
     sample = type(order).model_validate_json(
@@ -223,6 +224,11 @@ def process(cfg, order, ledger, tmp, remote, http):
         if not external:
             try:
                 external = sync.create(base, tracks[0], intro_key)
+            except Review as exc:
+                if str(exc) in ("varg_budget", "varg_balance", "varg_quote_format",
+                                "varg_key", "varg_credits", "download_host"):
+                    ledger.release_unsubmitted(row)
+                raise
             except Exception as exc:
                 raise Review("uncertain") from exc
             ledger.set(row, "started", external)
