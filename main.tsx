@@ -232,11 +232,12 @@ return <>
 {n===4?<>{!skip&&action(edit?'Salvar alteração':'Continuar',()=>next(),true)}<button className="skip" onClick={()=>next(true)}>Pular esta etapa</button></>:action(skip?'Continuar sem desejo':edit?'Salvar alteração':(n===6&&!checkoutOpen?'Concluir personalização':nextLabels[n]),()=>next(),true)}</div>}
 <button className="link" onClick={()=>open(support)}>{support}</button>
 </main></>}
-{modal&&<Modal title={modal} close={()=>open('')}>{modal==='Assistir exemplo'?<><Player start={location.hash!=='#exemplo'}/><p>Esta é a amostra do Miguel, com música e legendas. A amostra mostra como fica o vídeo de um pedido.</p>{action(n===6?'Voltar à minha carta':'Criar meu vídeo por '+price,()=>n===6?open(''):go(1),true)}</>:policies[modal]?<><LegalContent title={modal}/><a className="link" href={policies[modal].path} target="_blank" rel="noreferrer">Abrir documento completo</a></>:<><p>{info[modal]}</p>{modal===support&&<><a className="primary" href={'mailto:'+seller.email}>Enviar e-mail</a>{action('Ver meu pedido',()=>go(17))}<a className="link" href="/reembolso" target="_blank" rel="noreferrer">Solicitar reembolso</a></>}</>}</Modal>}
+{modal&&<Modal title={modal==='Assistir exemplo'?'O vídeo do Miguel':modal} close={()=>open('')}>{modal==='Assistir exemplo'?<><div className="sample-player"><Player start={location.hash!=='#exemplo'}/></div><p className="sample-note">Miguel, 6 anos · 40 segundos. No seu vídeo, o Papai Noel falará o nome e os detalhes da sua criança.</p>{action(n===6?'Voltar à minha carta':'Criar meu vídeo por '+price,()=>n===6?open(''):go(1),true)}</>:policies[modal]?<><LegalContent title={modal}/><a className="link" href={policies[modal].path} target="_blank" rel="noreferrer">Abrir documento completo</a></>:<><p>{info[modal]}</p>{modal===support&&<><a className="primary" href={'mailto:'+seller.email}>Enviar e-mail</a>{action('Ver meu pedido',()=>go(17))}<a className="link" href="/reembolso" target="_blank" rel="noreferrer">Solicitar reembolso</a></>}</>}</Modal>}
 </>}
 const currentPath=location.pathname.replace(/\/$/,'') || '/'
 const policyTitle=Object.keys(policies).find(k=>policies[k].path===currentPath)
 if(policyTitle)document.title=policyTitle+' | Magia do Noel'
 else if(currentPath==='/admin')document.title='Administração | Magia do Noel'
 createRoot(document.getElementById('root')!).render(currentPath==='/admin'?<Admin/>:policyTitle?<LegalPage title={policyTitle}/>:<App/>)
+
 
