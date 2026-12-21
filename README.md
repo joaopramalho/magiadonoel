@@ -90,18 +90,21 @@ A capa pública `/cartinha-noel.jpg` usa a arte da página inicial. Apenas o pri
 
 ## Homologação dos pagamentos reais (Cloudflare)
 
-Aplique 0003_live_checkout.sql no D1 de produção antes do deploy desta versão. Configure apenas Secrets do Worker, não no GitHub e nunca no frontend:
+Aplique 0003_live_checkout.sql e 0004_infinitepay.sql no D1 de produção antes do deploy desta versão. Configure apenas Secrets do Worker, não no GitHub e nunca no frontend:
 
 | Secret | Uso |
 | --- | --- |
 | STRIPE_LIVE_KEY | Chave restrita de produção rk_live_, escrita/leitura em Checkout Sessions |
 | STRIPE_LIVE_WEBHOOK_SECRET | Signing secret do webhook live (whsec_) |
-| ABACATEPAY_LIVE_KEY | Chave abc_prod_ da API v2, TRANSPARENT:CREATE e TRANSPARENT:READ |
-| ABACATEPAY_LIVE_WEBHOOK_SECRET | Secret aleatório de pelo menos 32 caracteres definido no webhook v2 |
+| INFINITEPAY_HANDLE | InfiniteTag da conta recebedora, sem o símbolo $ |
+| INFINITEPAY_API_KEY | Chave inchk_ criada em Configurações do Checkout Integrado da InfinitePay; exige-se para links de pagamento único e com validade |
 | PAYMENTS_PUBLIC_OPEN | Mantenha ausente ou false durante homologação; true somente para abrir vendas após validação |
 
-Stripe: endpoint HTTPS /api/webhooks/stripe-live; eventos checkout.session.completed, checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, charge.refunded, charge.dispute.created. AbacatePay v2: /api/webhooks/abacatepay-live; eventos transparent.completed, transparent.refunded, transparent.disputed e transparent.lost. Verifica o header X-Webhook-Secret, HMAC no corpo bruto e consulta a cobrança por API antes de confirmar. Configure o secret com o mesmo valor nos dois dashboards, sem registrá-lo na URL manualmente. Não use chaves de teste nas variáveis live. Não troque os endpoints de outros projetos.
+Stripe: endpoint HTTPS /api/webhooks/stripe-live; eventos checkout.session.completed, checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, charge.refunded, charge.dispute.created.
+
+InfinitePay: [documentação oficial](https://www.infinitepay.io/checkout-documentacao). Habilite Checkout Integrado no app, crie uma chave e configure a handle. A API cria um link com pagamento único, validade de 30 minutos, Pix e cartão; não envia dados da criança ao gateway. A URL de retorno é /pagamento/retorno e o webhook /api/webhooks/infinitepay é enviado em cada criação de link, sem cadastro manual. O callback não tem assinatura: o servidor confirma cada transação diretamente em payment_check usando a referência aleatória do pedido, slug e NSU, e valida valor e método. O retorno é apenas uma segunda chance de consultar a transação, nunca uma prova de pagamento. A sessão de entrega fica separada da referência pública do gateway. Não há sandbox da InfinitePay. A integração AbacatePay live foi desativada; o antigo fluxo de teste isolado continua disponível no código histórico.
+
 
 No /admin, **Homologar pagamento** gera cobrança real de R$ 24,90 com nome fictício, sem fazer pagamento automático. Use endereço de e-mail próprio, confirme o pagamento manualmente no gateway, verifique status pago, fila, entrega e e-mail mesmo com a aba fechada. Reenvie o evento para validar a idempotência. Somente após o teste, habilite PAYMENTS_PUBLIC_OPEN. Se preciso, retire esse secret ou use false para bloquear novas cobranças sem interromper confirmações existentes. As chamadas live são limitadas ao PUBLIC_ORIGIN de produção; os métodos são expostos ao público apenas se as credenciais e a configuração de envio estiverem presentes.
 
-Reembolsos/disputas detectados sinalizam revisão e bloqueiam produção e entrega subsequentes. Nenhum estorno é emitido automaticamente: a conciliação de valores, restituição parcial e encerramento de disputa requerem revisão no gateway. Uma cobrança Pix cuja criação falha de forma ambígua não é reenviada automaticamente. Os testes locais usam provedores simulados; credenciais e webhooks de produção devem ser homologados ao vivo.
+Reembolsos/disputas Stripe detectados sinalizam revisão e bloqueiam produção e entrega subsequentes. O webhook simples da InfinitePay informa apenas pagamento aprovado; estornos devem ser confirmados no app InfinitePay e registrados manualmente no detalhe do pedido administrativo, bloqueando o acesso. Nenhum estorno é emitido automaticamente: a conciliação de valores, restituição parcial e encerramento de disputa requerem revisão no gateway. Uma cobrança Pix cuja criação falha de forma ambígua não é reenviada automaticamente. Os testes locais usam provedores simulados; credenciais e webhooks de produção devem ser homologados ao vivo.

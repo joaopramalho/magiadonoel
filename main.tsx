@@ -3,7 +3,7 @@ import {Admin} from './Admin'
 import {LegalPage,LegalContent} from './LegalPage'
 import {policies,seller} from './legal'
 import {track,enabled,consent,setConsent} from './pixel'
-import {deliveryStatus,currentPix,startCheckout,checkCheckout,clearCheckout,paymentMethods,resumeCardUrl} from './checkout'
+import {deliveryStatus,currentPix,startCheckout,checkCheckout,clearCheckout,paymentMethods,resumeCardUrl,resumeInfiniteUrl,rememberInfiniteReturn} from './checkout'
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Gift,Check,Minus,Plus,Volume2,Copy,Download,MessageCircle,RotateCcw,Play,PenLine,ChevronDown,CreditCard,QrCode,ChevronLeft,Snowflake} from 'lucide-react'
@@ -50,7 +50,9 @@ useEffect(()=>{
   return ()=>window.removeEventListener("pageshow",reset)
 },[])
 useEffect(()=>{
+  const returned=rememberInfiniteReturn()
   track('PageView')
+  if(returned){pick('Pix');go(resumeInfiniteUrl()?10:19);return}
   const hash=location.hash
   if(hash==='#stripe-success'||hash==='#stripe-cancel'){
     history.replaceState(null,'',location.pathname)
@@ -69,7 +71,7 @@ async function checkout(){
   try {
     if(!d.email){setBusy(false);go(1);return}
     await startCheckout(pix,{...d,email:d.email.trim()})
-    if(pix){setBusy(false);go(9)}
+    setBusy(false)
   }
   catch(error) {
     setBusy(false)
@@ -169,7 +171,7 @@ return <>
 {(n<=8||[16,17].includes(n))&&<button className="back" onClick={back}><ChevronLeft size={20}/>Voltar</button>}
 {n<=7?<><small>{edit?'Editar resposta':n+' de 7 · '+phases[n]}</small><progress aria-label="Progresso da personalização" value={n} max={7}/></>:<Divider/>}
 
-<h1 ref={title} tabIndex={-1}>{n===18?'Pagamento em revisão':(n===7||n===8)&&!checkoutOpen?'Sua carta está pronta!':labels[n]}</h1>
+<h1 ref={title} tabIndex={-1}>{n===19?'Acompanhe sua mensagem':n===18?'Pagamento em revisão':(n===7||n===8)&&!checkoutOpen?'Sua carta está pronta!':labels[n]}</h1>
 {n===1&&<><p className="hint">Vídeo para uma criança · {price}</p>{choices('recipient',recipients)}</>}
 {n===2&&<><p>Use só o primeiro nome ou apelido. Não informe sobrenome ou outros dados pessoais.</p>{input('name','Primeiro nome','Ex.: Miguel')}{input('say','Como se pronuncia? (opcional)','Ex.: Mi-guél')}</>}
 {n===3&&<><p>Use os botões para ajustar a idade de {d.name}.</p>
@@ -194,8 +196,8 @@ return <>
 {n===5&&<>{input('wish','Desejo de Natal (opcional)','Ex.: uma bicicleta')}<div className="chips">{wishes.map(w=><button key={w} aria-pressed={d.wish===w} onClick={()=>set('wish',d.wish===w?'':w)}>{w}</button>)}</div><p>A mensagem fala do sonho sem prometer o presente.</p></>}
 {n===6&&<><p>Confira o nome e a idade. Para mudar um detalhe, toque em Editar abaixo da carta.</p><div className="letter">{letter(d)}<b>Papai Noel</b></div><button className="outline" onClick={listen}><Volume2/>{playing?'Parar leitura':'Ouvir exemplo da carta'}</button><button className="link" onClick={()=>open('Assistir exemplo')}>Assistir ao vídeo de exemplo</button>{review.map((v,i)=><div className="row" key={i}><span>{['Para','Nome','Idade','Conquista','Desejo'][i]} · {v}</span><button aria-label={["Editar destinatário","Editar nome","Editar idade","Editar conquista","Editar desejo"][i]} onClick={()=>{editing(true);go(i+1)}}>Editar</button></div>)}<h3>{price} · Pagamento único</h3></>}
 {n===7&&checkoutOpen&&<><p>Informe o e-mail do adulto que receberá o vídeo.</p>{input('adult','Seu primeiro nome')}{input('email','Seu e-mail para entrega','voce@exemplo.com')}<label><input type="checkbox" checked={d.auth} onChange={e=>set('auth',e.target.checked)}/>Tenho 18 anos ou mais e sou pai, mãe ou responsável legal, ou obtive consentimento específico e informado do responsável legal para personalizar e entregar o vídeo utilizando os dados fornecidos.</label><label><input type="checkbox" checked={d.terms} onChange={e=>set('terms',e.target.checked)}/>Li e aceito os Termos de Uso e estou ciente das políticas de privacidade e reembolso.</label>{['Termos de Uso','Política de Privacidade','Política de Reembolso'].map(s=><button className="link" key={s} onClick={()=>open(s)}>{s}</button>)}</>}
-{n===8&&checkoutOpen&&<>{summary}<button className="link" onClick={()=>go(d.name&&d.email?6:1)}>Editar pedido</button><h3>Escolha a forma de pagamento</h3><div className="options">{['Pix','Cartão de crédito'].filter(v=>v==='Pix'?methods.pix:methods.card).map(v=><button key={v} disabled={busy} aria-pressed={method===v} onClick={()=>{if(v!==method)clearCheckout();pick(v);track('PaymentMethodSelected')}}>{v==='Pix'?<QrCode/>:<CreditCard/>}{v}</button>)}</div><p>{pix?'Pague com Pix pelo aplicativo do seu banco.':'Você será direcionado ao checkout seguro para pagar com cartão.'}</p>
-<button className="primary" disabled={busy} onClick={checkout}>{busy?'Aguarde…':!d.email?'Preencher pedido':pix?'Gerar código Pix':'Pagar com cartão'}</button></>}
+{n===8&&checkoutOpen&&<>{summary}<button className="link" onClick={()=>go(d.name&&d.email?6:1)}>Editar pedido</button><h3>Escolha a forma de pagamento</h3><div className="options">{['Pix','Cartão de crédito'].filter(v=>v==='Pix'?methods.pix:methods.card).map(v=><button key={v} disabled={busy} aria-pressed={method===v} onClick={()=>{if(v!==method)clearCheckout();pick(v);track('PaymentMethodSelected')}}>{v==='Pix'?<QrCode/>:<CreditCard/>}{v==='Pix'?'Pix (InfinitePay)':v}</button>)}</div><p>{pix?'Pague via Pix no checkout seguro da InfinitePay. Ele também aceita cartão.':'Você será direcionado ao checkout seguro para pagar com cartão.'}</p>
+<button className="primary" disabled={busy} onClick={checkout}>{busy?'Aguarde…':!d.email?'Preencher pedido':pix?'Ir para o pagamento':'Pagar com cartão'}</button></>}
 {(n===7||n===8)&&!checkoutOpen&&<><div className="summary"><b>Compras em breve</b><p>Sua mensagem pode ser personalizada e revisada. Estamos finalizando a abertura dos pagamentos.</p><strong>{price}</strong><small>Pagamento único, sem assinatura</small></div><button className="primary" onClick={()=>go(6)}>Voltar à minha carta</button><a className="outline" href={'mailto:'+seller.email}>Falar com atendimento</a></>}
 {n===9&&qr&&<>
 <p>{qr.live===true?'Abra o aplicativo do seu banco, escolha Pix e pague R$ 24,90 com o QR Code ou com o código copia e cola.':'Este código pertence a uma sessão de teste anterior. Não faça uma transferência.'}</p>
@@ -212,8 +214,9 @@ return <>
 <p>{stages[stage]?.[1]}</p><progress value={stages[stage]?.[0]||0} max={100}/>
 <p>{mail==='disabled'?'A produção continua em segundo plano. Acompanhe em Meu pedido nesta mesma aba.':'O vídeo vai aparecer aqui assim que ficar pronto. Você também receberá um link por e-mail, mesmo se fechar a página.'}</p>
 </div>}
-{n===11&&<><p>Ainda não temos confirmação do pagamento. Se você já pagou, não pague novamente.</p>{action('Consultar pagamento',()=>go(10),true)}{currentPix()&&action('Ver código Pix',()=>go(9))}{resumeCardUrl()&&action('Voltar ao checkout',()=>location.assign(resumeCardUrl()!))}</>}
+{n===11&&<><p>Ainda não temos confirmação do pagamento. Se você já pagou, não pague novamente.</p>{action('Consultar pagamento',()=>go(10),true)}{currentPix()&&action('Ver código Pix',()=>go(9))}{(resumeInfiniteUrl()||resumeCardUrl())&&action('Voltar ao checkout',()=>location.assign((resumeInfiniteUrl()||resumeCardUrl())!))}</>}
 {n===16&&<><p>O prazo deste pagamento terminou. Se pagou e não recebeu confirmação, fale com o atendimento antes de criar outra cobrança.</p>{action('Voltar ao pedido',()=>{clearCheckout();go(d.email?8:1)},true)}</>}
+{n===19&&<><p>Se o pagamento foi aprovado, vamos preparar o vídeo e enviar o link para o e-mail informado no pedido. Não pague novamente. Você também pode retornar à aba original para acompanhar.</p><a className="primary" href={'mailto:'+seller.email}>Falar com atendimento</a></>}
 {n===18&&<><p>Seu pagamento está em revisão. Fale com o atendimento para verificar o pedido. Não faça outro pagamento.</p><a className="primary" href={'mailto:'+seller.email}>Falar com atendimento</a></>}
 {n===15&&<><p>{stages[stage]?.[1]}. Não pague novamente.</p>{action('Consultar novamente',()=>go(13),true)}</>}
 {n===14&&<>

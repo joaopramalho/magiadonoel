@@ -1,18 +1,20 @@
-import type { blank } from './services'
+import { save, type blank } from './services'
 import { purchase } from './pixel'
 
 const orderKey = 'noel-order',
   sessionKey = 'noel-session',
   pixKey = 'noel-pix',
-  stripeKey = 'noel-stripe-url'
+  stripeKey = 'noel-stripe-url',
+  infiniteKey='noel-infinitepay-url',
+  proofKey='noel-infinitepay-proof'
 export function clearCheckout() {
-  for (const k of [orderKey, sessionKey, pixKey, stripeKey]) sessionStorage.removeItem(k)
+  for (const k of [orderKey, sessionKey, pixKey, stripeKey, infiniteKey, proofKey]) sessionStorage.removeItem(k)
 }
 export function currentPix() {
   return JSON.parse(sessionStorage.getItem(pixKey) || 'null')
 }
 
-async function request(path: string, data?: typeof blank) {
+async function request(path: string, data?: object) {
   const response = await fetch('/api/' + path, {
     method: 'POST',
     headers: {
@@ -39,21 +41,28 @@ export async function startCheckout(pix: boolean, data: typeof blank) {
     sessionStorage.setItem(orderKey, crypto.randomUUID())
   const result = await request(pix ? 'pix' : 'checkout', data)
   sessionStorage.setItem(sessionKey, result.id)
-  if (pix) {
-    sessionStorage.setItem(pixKey, JSON.stringify(result))
-    return
+  if(pix){
+    if(!isInfiniteUrl(result.url))throw Error('Sessão inválida')
+    sessionStorage.setItem(infiniteKey,result.url)
+    sessionStorage.removeItem(pixKey)
+    save(11,'Pix')
+  }else{
+    if(new URL(result.url).origin!=='https://checkout.stripe.com')throw Error('Sessão inválida')
+    sessionStorage.setItem(stripeKey,result.url)
+    save(11,'Cartão de crédito')
   }
-  if (new URL(result.url).origin !== 'https://checkout.stripe.com')
-    throw new Error('Sessão inválida')
-  sessionStorage.setItem(stripeKey,result.url)
   location.assign(result.url)
+
 }
 
 export async function checkCheckout() {
   const id = sessionStorage.getItem(orderKey)
-  const { paid, status, live } = await request('checkout/status')
+  let hint
+  try{hint=JSON.parse(sessionStorage.getItem(proofKey)||'null')||undefined}catch{}
+  const { paid, status, live } = await request('checkout/status',hint)
   if (id !== sessionStorage.getItem(orderKey)) return 11
   if (paid === true) {
+    sessionStorage.removeItem(proofKey)
     if (live === true) purchase(id)
     return 12
   }
@@ -76,4 +85,37 @@ export async function paymentMethods():Promise<{card:boolean,pix:boolean}> {
     const {card,pix}=await r.json()
     return {card:card===true,pix:pix===true}
   } catch{return {card:false,pix:false}}
+}
+
+function isInfiniteUrl(value: string) {
+  try {
+    const u=new URL(value)
+    return ['https://checkout.infinitepay.com.br','https://checkout.infinitepay.io'].includes(u.origin)&&!u.username&&!u.password&&u.pathname!=='/'
+  }catch{return false}
+}
+export function resumeInfiniteUrl(){
+  const url=sessionStorage.getItem(infiniteKey)
+  return url&&isInfiniteUrl(url)?url:null
+}
+export function rememberInfiniteReturn(){
+  const q=new URLSearchParams(location.search)
+  if(location.pathname!=='/pagamento/retorno'&&!q.has('infinitepay_return')&&!(q.has('order_nsu')&&q.has('transaction_nsu')&&q.has('slug')))return false
+  // Remove gateway receipt and transaction identifiers before analytics.
+  history.replaceState(null,'','/')
+  if(sessionStorage.getItem(orderKey)&&sessionStorage.getItem(sessionKey)&&resumeInfiniteUrl()){
+    const hint={order_nsu:q.get('order_nsu'),transaction_nsu:q.get('transaction_nsu'),slug:q.get('slug')}
+    if(Object.values(hint).every(v=>typeof v==='string'&&v.length<=200))
+      sessionStorage.setItem(proofKey,JSON.stringify(hint))
+  }
+  return true
+}
+export function openAdminCheckout(order:string,result:{id:string,url?:string,gateway?:string}){
+  if(!result.url)return
+  const pix=result.gateway==='infinitepay'
+  if(!(pix?isInfiniteUrl(result.url):new URL(result.url).origin==='https://checkout.stripe.com'))return
+  clearCheckout()
+  sessionStorage.setItem(orderKey,order)
+  sessionStorage.setItem(sessionKey,result.id)
+  sessionStorage.setItem(pix?infiniteKey:stripeKey,result.url)
+  save(11,pix?'Pix':'Cartão de crédito')
 }

@@ -2,7 +2,7 @@ import { dispatchMail, retryMail, resendMail, recipient } from './video-mail.mjs
 import { onRequestGet } from './functions/api/health.js'
 import { line } from './form.mjs'
 import { paymentHandler } from './payments.mjs'
-import { livePayment, paymentConfig } from './live-payments.mjs'
+import { livePayment, paymentConfig, recordInfiniteRefund } from './live-payments.mjs'
 import { timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { nameSchema } from './services.ts'
@@ -153,7 +153,7 @@ async function admin(req, env, path, ctx) {
         now,
       ),
       db(
-        `SELECT o.id,o.created,o.expires,o.method,o.amount,o.status,o.paid,o.authorized_test,o.live_payment,o.checkout_mode,j.stage,j.started,j.ended,j.until_ms,j.reason,j.metrics,j.attempt,m.state mail_state,m.reason mail_reason,m.attempts mail_attempts,m.sent mail_sent FROM orders o LEFT JOIN jobs j ON o.id=j.id LEFT JOIN video_mail m ON m.job=o.id WHERE o.expires>? ORDER BY created DESC LIMIT 200`,
+        `SELECT o.id,o.created,o.expires,o.method,o.amount,o.status,o.paid,o.authorized_test,o.live_payment,o.checkout_mode,o.provider_capture,o.provider_order,o.provider_invoice,o.provider_payment,j.stage,j.started,j.ended,j.until_ms,j.reason,j.metrics,j.attempt,m.state mail_state,m.reason mail_reason,m.attempts mail_attempts,m.sent mail_sent FROM orders o LEFT JOIN jobs j ON o.id=j.id LEFT JOIN video_mail m ON m.job=o.id WHERE o.expires>? ORDER BY created DESC LIMIT 200`,
         now,
       ),
       db(
@@ -204,6 +204,10 @@ async function admin(req, env, path, ctx) {
       JSON.stringify(input.parse(data)),
     ).run()
     return json({ id }, 201)
+  }
+  if (path === '/api/admin/infinitepay-refund') {
+    if(!await recordInfiniteRefund(env,data.id))return error(409)
+    return json({recorded:true})
   }
   if (path === '/api/admin/resend') {
     if (!await resendMail(env, data.id)) return error(409)
@@ -534,7 +538,7 @@ export default {
         !(await allowed(req, env, 'create', 10))
       )
         return error(429)
-      if (['/api/checkout','/api/pix','/api/checkout/status','/api/webhooks/stripe-live','/api/webhooks/abacatepay-live'].includes(path)) {
+      if (['/api/checkout','/api/pix','/api/checkout/status','/api/webhooks/stripe-live','/api/webhooks/abacatepay-live','/api/webhooks/infinitepay'].includes(path)) {
         const response=await livePayment(req,env,path)
         if(response)return response
       }
