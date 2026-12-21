@@ -154,7 +154,7 @@ export function paymentHandler(db, env, client, pixClient) {
           await db.update(id, status)
         }
         const status = (await db.get(id)).status
-        return send(200, { paid: status === 'paid', status })
+        return send(200, { paid: status === 'paid', status, live: false })
       }
 
       const method = path === '/api/pix' ? 'pix' : 'stripe'
@@ -232,3 +232,4 @@ export function paymentHandler(db, env, client, pixClient) {
   handle.close = db.close
   return handle
 }
+

@@ -126,6 +126,7 @@ test('confirma somente sessões pagas do pedido e valor esperados', async (t) =>
   assert.deepEqual(await (await post('/status')).json(), {
     paid: true,
     status: 'paid',
+    live: false,
   })
 })
 
@@ -261,3 +262,4 @@ test('Pix rejeita retorno de produção e detecta expiração', async (t) => {
     'expired',
   )
 })
+

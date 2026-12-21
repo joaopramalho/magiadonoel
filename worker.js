@@ -142,19 +142,32 @@ async function admin(req, env, path, ctx) {
   const db = (q, ...args) => sql(env, q, ...args)
   const now = Date.now()
   if (path === '/api/admin/orders') {
-    const [totals, rows, attempts, mac] = await env.DB.batch([
+    const [totals, rows, attempts, mac, production] = await env.DB.batch([
       db(
-        'SELECT count(*) total,count(paid) paid,coalesce(sum(CASE WHEN paid IS NOT NULL THEN amount END),0) revenue FROM orders WHERE authorized_test=0 AND expires>?',
+        `SELECT count(*) total,
+          coalesce(sum(CASE WHEN live_payment=1 AND paid IS NOT NULL THEN 1 ELSE 0 END),0) paid,
+          coalesce(sum(CASE WHEN live_payment=1 AND paid IS NOT NULL THEN amount ELSE 0 END),0) revenue,
+          coalesce(sum(CASE WHEN live_payment=0 AND paid IS NOT NULL THEN 1 ELSE 0 END),0) sandbox_paid
+          FROM orders WHERE authorized_test=0 AND expires>?`,
         now,
       ),
       db(
-        `SELECT o.id,o.created,o.method,o.amount,o.status,j.stage,j.started,j.ended,j.reason,j.metrics,j.attempt,m.state mail_state,m.reason mail_reason,m.attempts mail_attempts FROM orders o LEFT JOIN jobs j ON o.id=j.id LEFT JOIN video_mail m ON m.job=o.id WHERE o.expires>? ORDER BY created DESC LIMIT 200`,
+        `SELECT o.id,o.created,o.expires,o.method,o.amount,o.status,o.paid,o.authorized_test,o.live_payment,j.stage,j.started,j.ended,j.until_ms,j.reason,j.metrics,j.attempt,m.state mail_state,m.reason mail_reason,m.attempts mail_attempts,m.sent mail_sent FROM orders o LEFT JOIN jobs j ON o.id=j.id LEFT JOIN video_mail m ON m.job=o.id WHERE o.expires>? ORDER BY created DESC LIMIT 200`,
         now,
       ),
       db(
         'SELECT job,num,started,ended,reason FROM attempts ORDER BY started DESC LIMIT 600',
       ),
       db('SELECT id,seen FROM generators ORDER BY seen DESC LIMIT 1'),
+      db(`SELECT
+        coalesce(sum(CASE WHEN j.stage='queued' THEN 1 ELSE 0 END),0) queued,
+        coalesce(sum(CASE WHEN j.stage IN ('processing','generating_voice','generating_lipsync','rendering','uploading') THEN 1 ELSE 0 END),0) running,
+        coalesce(sum(CASE WHEN j.stage='ready' THEN 1 ELSE 0 END),0) ready,
+        coalesce(sum(CASE WHEN j.stage IN ('failed','manual_review') OR (j.stage NOT IN ('queued','ready','failed','manual_review') AND j.until_ms<=?) THEN 1 ELSE 0 END),0) attention,
+        coalesce(sum(CASE WHEN j.stage='ready' AND m.state IN ('failed','disabled') THEN 1 ELSE 0 END),0) mail_attention,
+        coalesce(sum(CASE WHEN j.stage='ready' AND m.state='accepted' THEN 1 ELSE 0 END),0) mail_accepted,
+        coalesce(sum(CASE WHEN j.stage='ready' AND m.state IN ('pending','sending') THEN 1 ELSE 0 END),0) mail_pending
+        FROM jobs j JOIN orders o ON o.id=j.id LEFT JOIN video_mail m ON j.id=m.job WHERE o.expires>?`, now, now),
     ])
     return json({
       totals: totals.results[0],
@@ -164,9 +177,21 @@ async function admin(req, env, path, ctx) {
         history: attempts.results.filter((a) => a.job === r.id),
       })),
       mac: mac.results[0],
+      production: production.results[0],
+      configuration: { checkout: 'closed', email: !!(env.RESEND_API_KEY && env.EMAIL_FROM && env.PUBLIC_ORIGIN) },
+      retention: Math.min(90, Math.max(1, Number(env.RETENTION_DAYS) || 7)),
     })
   }
   const data = await body(req)
+  if (path === '/api/admin/detail') {
+    const row = await db('SELECT details,authorized_test FROM orders WHERE id=? AND expires>?', data.id, now).first()
+    if (!row) return error(404)
+    const d = JSON.parse(row.details || '{}')
+    // No payment/session secrets or unrelated customer data in the report.
+    return json(row.authorized_test
+      ? { child: d.child_name, age: d.child_age, achievement: d.achievement, wish: d.gift_wish }
+      : { child: d.name, age: d.age, adult: d.adult, email: d.email, achievement: d.achievement?.startsWith('Quero') ? d.custom : d.achievement, wish: d.wish })
+  }
   if (path === '/api/admin/test') {
     const id = crypto.randomUUID()
     await db(
@@ -506,6 +531,9 @@ export default {
         !(await allowed(req, env, 'create', 10))
       )
         return error(429)
+      // Public storefront is pre-launch. Existing sandbox orders can still be reconciled.
+      // Real payments require verified live-mode webhooks and an explicit implementation.
+      if (['/api/checkout', '/api/pix'].includes(path)) return error(503)
       return await payments(req, env, path)
     } catch (e) {
       return error(
@@ -543,3 +571,4 @@ export default {
     )
   },
 }
+

@@ -38,12 +38,15 @@
   },
   "vars": {
     "RETENTION_DAYS": "7",
-    "LINK_HOURS": "48"
+    "LINK_HOURS": "48",
+    "SUPPORT_EMAIL": "atendimento@bonses.com.br"
   },
   "previews": {
     "vars": {
       "RETENTION_DAYS": "7",
-      "LINK_HOURS": "48"
+      "LINK_HOURS": "48",
+    "SUPPORT_EMAIL": "atendimento@bonses.com.br"
     }
   }
 }
+

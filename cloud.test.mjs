@@ -32,6 +32,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
           bindings: {
             RESEND_API_KEY: 'fixture',
             EMAIL_FROM: 'noel@example.org',
+            SUPPORT_EMAIL: 'support@example.org',
             EMAIL_TEST_TO: 'test@example.org',
             PUBLIC_ORIGIN: 'https://example.org',
             ADMIN_TOKEN: admin,
@@ -42,7 +43,9 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
           outboundService: async (req) => {
             if (req.url !== 'https://api.resend.com/emails') throw Error('offline')
             assert.equal(req.method, 'POST')
-            assert.deepEqual((await req.json()).to, ['test@example.org'])
+            const message = await req.json()
+            assert.deepEqual(message.to, ['test@example.org'])
+            assert.equal(message.reply_to, 'support@example.org')
             emails++
             return Response.json({id:'test-id'})
           },
@@ -248,6 +251,19 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
       assert.equal(demo.order.child_name, 'Ana Júlia')
       const report = await (await request('admin/orders', admin)).json()
       assert.equal(report.totals.total, 1)
+      assert.equal(report.totals.paid, 0)
+      assert.equal(report.totals.revenue, 0)
+      assert.equal(report.totals.sandbox_paid, 1)
+      assert.equal(report.rows.find(r=>r.id===id).live_payment,0)
+      assert.equal(report.production.attention,1)
+      assert.equal(report.production.running,1)
+      assert.equal((await request('admin/detail',mac,{id})).status,401)
+      const details=await (await request('admin/detail',admin,{id})).json()
+      assert.equal(details.child,'Miguel')
+      assert.equal(details.email,'test@example.org')
+      assert.equal('session' in details,false)
+      assert.equal((await request('checkout', null, fields, {'x-order-id':crypto.randomUUID()})).status,503)
+      assert.equal((await request('pix', null, fields, {'x-order-id':crypto.randomUUID()})).status,503)
       assert.equal(
         report.rows.find((row) => row.id === id).stage,
         'manual_review',
@@ -266,3 +282,4 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
     },
   )
 })
+
