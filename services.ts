@@ -1,7 +1,7 @@
 import {z} from 'zod'
 export const nameSchema=z.string().trim().regex(/^[\p{L}][\p{L}\p{M}’' -]{0,29}$/u)
 export const emailSchema=z.email()
-export const blank={recipient:'',name:'',say:'',age:6,achievement:'',custom:'',wish:'',adult:'',email:'',auth:false,terms:false}
+export const blank={recipient:'',name:'',say:'',age:-1,achievement:'',custom:'',wish:'',adult:'',email:'',auth:false,terms:false}
 export const sample={...blank,age:6,name:'Miguel',achievement:'Aprendeu a andar de bicicleta',wish:'Um telescópio'}
 export function personalLine(text:string){
  const phrase=text.trim().replace(/\s+/g,' ')

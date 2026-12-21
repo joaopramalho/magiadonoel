@@ -156,15 +156,15 @@ async function copy(value:string){try{await navigator.clipboard.writeText(value)
 
 function back(){if(n===8&&(!d.name||!d.email)){go(1);return}if(edit){editing(false);go(6)}else go(n===17?0:n===16||n===11?8:n-1)}
 const labels=['',...steps,'Revise seu pedido','Aguardando pagamento','Verificando pagamento…','Pagamento não confirmado','Pagamento confirmado','O Papai Noel está preparando sua mensagem!','Seu vídeo está pronto!','Não conseguimos preparar o vídeo','O pagamento expirou','Meu pedido']
-const review=[d.recipient,d.name+(d.say?' ('+d.say+')':''),d.age===0?'Menos de um ano':d.age+' ano'+(d.age===1?'':'s'),d.achievement===achievements[6]?d.custom:d.achievement===achievements[7]?'Não informada':d.achievement,d.wish||'Sem pedido']
+const review=[d.recipient,d.name+(d.say?' ('+d.say+')':''),d.age<0?'Idade não escolhida':d.age===0?'Menos de um ano':d.age+' ano'+(d.age===1?'':'s'),d.achievement===achievements[6]?d.custom:d.achievement===achievements[7]?'Não informada':d.achievement,d.wish||'Sem pedido']
 const resume=saved?.stage>=10&&saved.stage<=15?10:(saved?.stage<=8&&!d.name)||(saved?.stage===9&&!currentPix())?1:saved?.stage
 
 const skip=(n===4&&(!d.achievement||d.achievement===achievements[7]))||(n===5&&!d.wish.trim())
-const summary=<div className="summary"><b>{t.product}</b><p>{d.name?'Para '+d.name:'Mensagem personalizada'} {d.email?' · '+d.email:''}</p><strong>Total · {price}</strong><small>Pagamento único, sem assinatura</small>{n===8&&d.email&&<button className="link" onClick={()=>go(7)}>Corrigir e-mail</button>}</div>
+const summary=<div className="summary"><b>{t.product}</b><p>{d.name?'Para '+d.name:'Mensagem personalizada'} {d.email?' · '+d.email:''}</p><strong>Total · {price}</strong><small>Pagamento único, sem assinatura</small><small>Pronto em até 3 horas, direto no seu e-mail · pedidos até 24/12 às 12h</small>{n===8&&d.email&&<button className="link" onClick={()=>go(7)}>Corrigir e-mail</button>}</div>
 return <>
-{marketing&&<aside className="marketing"><p>Podemos usar o Meta Pixel para medir visitas e compras? A Meta receberá eventos e dados do navegador.</p>
-<button className="outline" onClick={()=>{setConsent(false);showMarketing(false)}}>Recusar</button>
-<button className="outline" onClick={()=>{setConsent(true);if(n===0)track('ViewContent');showMarketing(false)}}>Aceitar</button></aside>}
+{marketing&&<aside className="marketing" role="region" aria-label="Consentimento de cookies"><p><b>Cookies de medição.</b> Usamos o Meta Pixel pra medir visitas e compras. Nenhum dado da criança é enviado.</p>
+<div className="marketing-actions"><button className="outline" onClick={()=>{setConsent(false);showMarketing(false)}}>Recusar</button>
+<button className="primary" onClick={()=>{setConsent(true);if(n===0)track('ViewContent');showMarketing(false)}}>Aceitar</button></div></aside>}
 {!n?<Home checkoutOpen={checkoutOpen} go={go} open={v=>v==='Preferências de anúncios'?showMarketing(true):open(v)}/>:<>
 <header><div className="wrap nav"><Logo home={()=>go(0)}/><button onClick={()=>go(n===17?0:17)}>{n===17?'Início':'Meu pedido'}</button></div></header>
 <main className={"flow step"+n} key={n}>
@@ -176,9 +176,9 @@ return <>
 {n===2&&<><p>Use só o primeiro nome ou apelido. Não informe sobrenome ou outros dados pessoais.</p>{input('name','Primeiro nome','Ex.: Miguel')}{input('say','Como se pronuncia? (opcional)','Ex.: Mi-guél')}</>}
 {n===3&&<><p>Use os botões para ajustar a idade de {d.name}.</p>
 <div className="age">
-<button aria-label="Diminuir idade" disabled={d.age===0} onClick={()=>set('age',d.age-1)}><Minus/></button>
+<button aria-label="Diminuir idade" disabled={d.age<=0} onClick={()=>set('age',d.age-1)}><Minus/></button>
 <strong aria-live="polite" aria-atomic="true">{review[2]}</strong>
-<button aria-label="Aumentar idade" disabled={d.age===17} onClick={()=>set('age',d.age+1)}><Plus/></button>
+<button aria-label="Aumentar idade" disabled={d.age===17} onClick={()=>set('age',d.age<0?0:d.age+1)}><Plus/></button>
 </div></>}
 {n===4&&<>
 <p>Escreva uma frase para {d.name} ou escolha uma das sugestões.</p>
@@ -194,10 +194,10 @@ return <>
 {choices('achievement',achievements.slice(0,6))}
 </>}
 {n===5&&<>{input('wish','Desejo de Natal (opcional)','Ex.: uma bicicleta')}<div className="chips">{wishes.map(w=><button key={w} aria-pressed={d.wish===w} onClick={()=>set('wish',d.wish===w?'':w)}>{w}</button>)}</div><p>A mensagem fala do sonho sem prometer o presente.</p></>}
-{n===6&&<><p>Confira o nome e a idade. Para mudar um detalhe, toque em Editar abaixo da carta.</p><div className="letter">{letter(d)}<b>Papai Noel</b></div><button className="outline" onClick={listen}><Volume2/>{playing?'Parar leitura':'Ouvir exemplo da carta'}</button><button className="link" onClick={()=>open('Assistir exemplo')}>Assistir ao vídeo de exemplo</button>{review.map((v,i)=><div className="row" key={i}><span>{['Para','Nome','Idade','Conquista','Desejo'][i]} · {v}</span><button aria-label={["Editar destinatário","Editar nome","Editar idade","Editar conquista","Editar desejo"][i]} onClick={()=>{editing(true);go(i+1)}}>Editar</button></div>)}<h3>{price} · Pagamento único</h3></>}
+{n===6&&<><p>Confira o nome e a idade. Para mudar um detalhe, toque em Editar abaixo da carta.</p><div className="letter">{letter(d)}<b>Papai Noel</b></div><button className="outline" onClick={listen}><Volume2/>{playing?'Parar leitura':'Ouvir exemplo da carta'}</button><button className="link" onClick={()=>open('Assistir exemplo')}>Assistir ao vídeo de exemplo</button>{review.map((v,i)=><div className="row" key={i}><span>{['Para','Nome','Idade','Conquista','Desejo'][i]} · {v}</span><button aria-label={["Editar destinatário","Editar nome","Editar idade","Editar conquista","Editar desejo"][i]} onClick={()=>{editing(true);go(i+1)}}>Editar</button></div>)}<h3>{price} · Pagamento único</h3><p className="promise">Pronto em até 3 horas, direto no seu e-mail. Pedidos até 24/12 às 12h.</p><p className="promise">Pix ou cartão · reembolso em 7 dias</p></>}
 {n===7&&checkoutOpen&&<><p>Informe o e-mail do adulto que receberá o vídeo.</p>{input('adult','Seu primeiro nome')}{input('email','Seu e-mail para entrega','voce@exemplo.com')}<label><input type="checkbox" checked={d.auth} onChange={e=>set('auth',e.target.checked)}/>Tenho 18 anos ou mais e sou pai, mãe ou responsável legal, ou obtive consentimento específico e informado do responsável legal para personalizar e entregar o vídeo utilizando os dados fornecidos.</label><label><input type="checkbox" checked={d.terms} onChange={e=>set('terms',e.target.checked)}/>Li e aceito os Termos de Uso e estou ciente das políticas de privacidade e reembolso.</label>{['Termos de Uso','Política de Privacidade','Política de Reembolso'].map(s=><button className="link" key={s} onClick={()=>open(s)}>{s}</button>)}</>}
 {n===8&&checkoutOpen&&<>{summary}<button className="link" onClick={()=>go(d.name&&d.email?6:1)}>Editar pedido</button><h3>Escolha a forma de pagamento</h3><div className="options">{['Pix','Cartão de crédito'].filter(v=>v==='Pix'?methods.pix:methods.card).map(v=><button key={v} disabled={busy} aria-pressed={method===v} onClick={()=>{if(v!==method)clearCheckout();pick(v);track('PaymentMethodSelected')}}>{v==='Pix'?<QrCode/>:<CreditCard/>}{v==='Pix'?'Pix (InfinitePay)':v}</button>)}</div><p>{pix?'Pague via Pix no checkout seguro da InfinitePay. Ele também aceita cartão.':'Você será direcionado ao checkout seguro para pagar com cartão.'}</p>
-<button className="primary" disabled={busy} onClick={checkout}>{busy?'Aguarde…':!d.email?'Preencher pedido':pix?'Ir para o pagamento':'Pagar com cartão'}</button></>}
+<button className="primary" disabled={busy} onClick={checkout}>{busy?'Aguarde…':!d.email?'Preencher pedido':pix?'Ir para o pagamento':'Pagar com cartão'}</button><p className="promise">Pix ou cartão · reembolso em 7 dias</p></>}
 {(n===7||n===8)&&!checkoutOpen&&<><div className="summary"><b>Compras em breve</b><p>Sua mensagem pode ser personalizada e revisada. Estamos finalizando a abertura dos pagamentos.</p><strong>{price}</strong><small>Pagamento único, sem assinatura</small></div><button className="primary" onClick={()=>go(6)}>Voltar à minha carta</button><a className="outline" href={'mailto:'+seller.email}>Falar com atendimento</a></>}
 {n===9&&qr&&<>
 <p>{qr.live===true?'Abra o aplicativo do seu banco, escolha Pix e pague o valor informado no QR Code ou com o código copia e cola.':'Este código pertence a uma sessão de teste anterior. Não faça uma transferência.'}</p>
