@@ -1,6 +1,6 @@
 import { theme } from './product'
 const id = import.meta.env.VITE_META_PIXEL_ID
-export const enabled = /^\d{6,25}$/.test(id || '') && location.pathname === '/'
+export const enabled = /^\d{6,25}$/.test(id || '') && ['/','/pagamento/retorno'].includes(location.pathname)
 const preference = 'noel-marketing'
 export function consent() {
   try {
@@ -69,3 +69,4 @@ export function purchase(order: string) {
     localStorage.setItem(key, '1')
   } catch {}
 }
+

@@ -2,7 +2,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import { readFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
-import { createHash, createHmac } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import Stripe from 'stripe'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,7 +18,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
     mac = crypto.randomUUID(),
     secret = crypto.randomUUID()
   let emails = 0, cardCreates = 0, pixCreates = 0
-  const liveSecret='whsec_fixture_live', pixSecret='fixture-secret-with-at-least-32-characters'
+  const liveSecret='whsec_fixture_live'
   const pixOrders=new Map()
   const mf = new Miniflare(
     convertV4MiniflareOptions({
@@ -42,7 +42,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
             STRIPE_WEBHOOK_SECRET: secret,
             STRIPE_SECRET_KEY: 'sk_test_fixture',
             STRIPE_LIVE_KEY:'rk_live_fixture', STRIPE_LIVE_WEBHOOK_SECRET:liveSecret,
-            ABACATEPAY_LIVE_KEY:'abc_prod_fixture', ABACATEPAY_LIVE_WEBHOOK_SECRET:pixSecret,
+            INFINITEPAY_API_KEY:'inchk_fixture', INFINITEPAY_HANDLE:'fixture',
           },
           outboundService: async (req) => {
             if(req.url==='https://api.stripe.com/v1/checkout/sessions'){
@@ -54,16 +54,29 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
               assert.equal(req.headers.get('idempotency-key'),'magia-do-noel-live-'+id)
               return Response.json({id:'cs_live_fixture',url:'https://checkout.stripe.com/c/pay/cs_live_fixture',livemode:true,mode:'payment',currency:'brl',amount_total:2490,client_reference_id:id,metadata:{product:'magia-do-noel'}})
             }
-            if(req.url==='https://api.abacatepay.com/v2/transparents/create'){
+            if(req.url==='https://api.checkout.infinitepay.io/links'){
               pixCreates++
-              const {method,data}=await req.json()
-              assert.equal(method,'PIX');assert.equal(data.amount,2490)
-              assert.equal(req.headers.get('authorization'),'Bearer abc_prod_fixture')
-              const p={id:'pix_char_fixture',devMode:false,amount:2490,externalId:data.externalId,status:'PENDING',brCode:'fixture',brCodeBase64:'ZmFrZQ==',expiresAt:new Date(Date.now()+900000).toISOString()}
-              pixOrders.set(p.id,p)
-              return Response.json({success:true,data:p})
+              const data=await req.json()
+              assert.equal(req.headers.get('x-api-key'),'inchk_fixture')
+              assert.equal(data.handle,'fixture')
+              assert.equal(data.items[0].price,2490)
+              assert.equal(data.options.single_payment,true)
+              assert.equal(data.options.require_delivery_address,false)
+              assert.ok(Date.parse(data.options.valid_until)>Date.now())
+              assert.equal(data.webhook_url,'https://example.org/api/webhooks/infinitepay')
+              assert.equal(data.redirect_url,'https://example.org/pagamento/retorno')
+              assert.ok(!data.customer&&!data.address)
+              pixOrders.set(data.order_nsu,{paid:false,amount:2490,paid_amount:2490,slug:'invoice-'+pixCreates,transaction:'tx-'+pixCreates,capture_method:'pix'})
+              return Response.json({url:'https://checkout.infinitepay.com.br/pay/'+pixCreates})
             }
-            if(req.url==='https://api.abacatepay.com/v2/transparents/get?id=pix_char_fixture')return Response.json({success:true,data:pixOrders.get('pix_char_fixture')})
+            if(req.url==='https://api.checkout.infinitepay.io/payment_check'){
+              assert.equal(req.headers.get('x-api-key'),'inchk_fixture')
+              const data=await req.json()
+              const p=pixOrders.get(data.order_nsu)
+              if(data.handle!=='fixture'||!p||data.slug!==p.slug||data.transaction_nsu!==p.transaction)
+                return Response.json({success:false,paid:false})
+              return Response.json({success:true,paid:p.paid,amount:p.amount,paid_amount:p.paid_amount,capture_method:p.capture_method})
+            }
             if (req.url !== 'https://api.resend.com/emails') throw Error('offline')
             assert.equal(req.method, 'POST')
             const message = await req.json()
@@ -78,7 +91,7 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
   )
   t.after(() => mf.dispose())
   const db = await mf.getD1Database('DB')
-  const migrations = (readFileSync('migrations/0001_orders.sql', 'utf8') + '\n' + readFileSync('migrations/0002_video_email.sql', 'utf8') + '\n' + readFileSync('migrations/0003_live_checkout.sql', 'utf8')).replace(
+  const migrations = (readFileSync('migrations/0001_orders.sql', 'utf8') + '\n' + readFileSync('migrations/0002_video_email.sql', 'utf8') + '\n' + readFileSync('migrations/0003_live_checkout.sql', 'utf8') + '\n' + readFileSync('migrations/0004_infinitepay.sql', 'utf8')).replace(
     /BEGIN[\s\S]*?END;/g,
     (s) => s.replaceAll(';', '~') + ';',
   )
@@ -338,24 +351,57 @@ test('Worker local com D1, R2 e fila autenticada', async (t) => {
     assert.equal((await db.prepare('SELECT status FROM orders WHERE id=?').bind(order).first()).status,'refunded')
     assert.equal(await claim(),null)
   })
-  await t.test('Pix live confirma origem, valor e status consultado diretamente no gateway',async()=>{
+  await t.test('InfinitePay: link único, comprovação independente, retorno, idempotência e estorno manual',async()=>{
     const order=crypto.randomUUID(), h={'x-order-id':order}
     assert.equal((await request('pix',null,fields,h)).status,503)
     const first=await request('admin/live-pix',admin,fields,h)
     assert.equal(first.status,200,await first.clone().text())
+    const link=await first.json()
+    assert.equal(link.gateway,'infinitepay')
+    assert.equal(link.url,'https://checkout.infinitepay.com.br/pay/1')
     assert.equal((await request('admin/live-pix',admin,fields,h)).status,200)
     assert.equal(pixCreates,1)
-    const p=pixOrders.get('pix_char_fixture')
-    const publicKey='t9dXRhHHo3yDEj5pVDYz0frf7q6bMKyMRmxxCPIPp3RCplBfXRxqlC6ZpiWmOqj4L63qEaeUOtrCI8P0VMUgo6iIga2ri9ogaHFs0WIIywSMg0q7RmBfybe1E5XJcfC4IW3alNqym0tXoAKkzvfEjZxV6bE0oG2zJrNNYmUCKZyV0KZ3JS8Votf9EAWWYdiDkMkpbMdPggfh1EqHlVkMiTady6jOR3hyzGEHrIz2Ret0xHKMbiqkr9HS1JhNHDX9'
-    const event={id:'log_fixture',event:'transparent.completed',apiVersion:2,devMode:false,data:{transparent:{...p,status:'PAID'},payerInformation:{method:'PIX'}}}
-    const hook=async(secret,ev=event)=>request('webhooks/abacatepay-live',null,ev,{'x-webhook-secret':secret,'x-webhook-signature':createHmac('sha256',publicKey).update(JSON.stringify(ev)).digest('base64')})
-    assert.equal((await hook('wrong')).status,401)
-    assert.equal((await hook(pixSecret)).status,200) // provider still pending, so do not generate
+    const row=await db.prepare('SELECT * FROM orders WHERE id=?').bind(order).first()
+    assert.notEqual(row.provider_order,order)
+    assert.notEqual(row.provider_order,link.id)
+    const p=pixOrders.get(row.provider_order)
+    const event={order_nsu:row.provider_order,invoice_slug:p.slug,transaction_nsu:p.transaction,amount:2490}
+    const hook=ev=>request('webhooks/infinitepay',null,ev)
+    const session={...h,'x-session-id':link.id}
+    assert.equal((await request('webhooks/abacatepay-live',null,{})).status,410)
+    assert.equal((await hook({})).status,400)
+    assert.equal((await hook(event)).status,400) // untrusted payload, unpaid
+    assert.equal((await request('checkout/status',null,{},session)).status,200)
     assert.equal((await db.prepare('SELECT live_payment FROM orders WHERE id=?').bind(order).first()).live_payment,0)
-    p.status='PAID'
-    for(let i=0;i<2;i++)assert.equal((await hook(pixSecret)).status,200)
+    p.paid=true
+    p.amount=1
+    assert.equal((await hook(event)).status,400) // incorrect amount from provider
+    p.amount=2490
+    p.paid_amount=1
+    assert.equal((await hook(event)).status,400)
+    p.paid_amount=2490
+    assert.equal((await hook({...event,transaction_nsu:'wrong'})).status,400)
+    assert.equal((await request('checkout/status',null,{order_nsu:row.provider_order,slug:p.slug,transaction_nsu:p.transaction},{...session,'x-session-id':row.provider_order})).status,404)
+    for(let i=0;i<2;i++)assert.equal((await hook(event)).status,200)
     assert.equal((await db.prepare('SELECT live_payment FROM orders WHERE id=?').bind(order).first()).live_payment,1)
     assert.equal((await db.prepare('SELECT count(*) n FROM jobs WHERE id=?').bind(order).first()).n,1)
     assert.equal((await claim()).order.order_id,order)
+    const other=crypto.randomUUID(), h2={'x-order-id':other}
+    const second=await (await request('admin/live-pix',admin,fields,h2)).json()
+    const row2=await db.prepare('SELECT * FROM orders WHERE id=?').bind(other).first()
+    const p2=pixOrders.get(row2.provider_order)
+    p2.paid=true
+    p2.capture_method='credit_card'
+    p2.paid_amount=2700 // installments can increase customer total
+    const proof={order_nsu:row2.provider_order,slug:p2.slug,transaction_nsu:p2.transaction}
+    const session2={...h2,'x-session-id':second.id}
+    assert.equal((await request('checkout/status',null,proof,session)).status,200) // paid old order only
+    assert.equal((await request('checkout/status',null,{...proof,transaction_nsu:p.transaction},session2)).status,400)
+    assert.deepEqual(await (await request('checkout/status',null,proof,session2)).json(),{paid:true,status:'paid',live:true})
+    assert.equal((await db.prepare('SELECT provider_capture FROM orders WHERE id=?').bind(other).first()).provider_capture,'credit_card')
+    assert.equal((await request('admin/infinitepay-refund',null,{id:other})).status,401)
+    assert.equal((await request('admin/infinitepay-refund',admin,{id:other})).status,200)
+    assert.equal((await db.prepare('SELECT status FROM orders WHERE id=?').bind(other).first()).status,'refunded')
+    assert.equal((await claim()),null)
   })
 })

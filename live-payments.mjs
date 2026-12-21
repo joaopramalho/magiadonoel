@@ -1,19 +1,15 @@
 import Stripe from 'stripe'
-import { createHmac, timingSafeEqual } from 'node:crypto'
 import { form } from './form.mjs'
 import { theme } from './product.ts'
 
 const product = 'magia-do-noel'
 const amount = Math.round(theme.price * 100)
 const orderId = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
-const abacatePublicKey = 't9dXRhHHo3yDEj5pVDYz0frf7q6bMKyMRmxxCPIPp3RCplBfXRxqlC6ZpiWmOqj4L63qEaeUOtrCI8P0VMUgo6iIga2ri9ogaHFs0WIIywSMg0q7RmBfybe1E5XJcfC4IW3alNqym0tXoAKkzvfEjZxV6bE0oG2zJrNNYmUCKZyV0KZ3JS8Votf9EAWWYdiDkMkpbMdPggfh1EqHlVkMiTady6jOR3hyzGEHrIz2Ret0xHKMbiqkr9HS1JhNHDX9'
 const headers = { 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff' }
 const json = (status, value) => Response.json(value, {status, headers})
 const fail = (status, error) => json(status, {error})
 const sql = (env, query, ...args) => env.DB.prepare(query).bind(...args)
 const rowById = (env,id) => sql(env,"SELECT * FROM orders WHERE id=? AND checkout_mode='live' AND expires>?",id,Date.now()).first()
-const rowBySession = (env,id) => sql(env,"SELECT * FROM orders WHERE session=? AND checkout_mode='live' AND expires>?",id,Date.now()).first()
-const safeEqual = (a,b) => typeof a==='string' && typeof b==='string' && Buffer.byteLength(a)===Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a),Buffer.from(b))
 
 function productionOrigin(env) {
   try {
@@ -24,7 +20,7 @@ function productionOrigin(env) {
 export function paymentConfig(env, origin) {
   const production = !!productionOrigin(env) && productionOrigin(env)===origin
   const cardReady = production && /^(rk|sk)_live_\S+$/.test(env.STRIPE_LIVE_KEY||'') && /^whsec_\S+$/.test(env.STRIPE_LIVE_WEBHOOK_SECRET||'')
-  const pixReady = production && /^abc_prod_\S+$/.test(env.ABACATEPAY_LIVE_KEY||'') && (env.ABACATEPAY_LIVE_WEBHOOK_SECRET||'').length>=32
+  const pixReady = production && infiniteReady(env)
   const emailReady = !!(env.RESEND_API_KEY && env.EMAIL_FROM)
   const open = env.PAYMENTS_PUBLIC_OPEN==='true' && emailReady
   return { cardReady, pixReady, card:open&&cardReady, pix:open&&pixReady }
@@ -33,18 +29,27 @@ function stripe(env) {
   if (!/^(rk|sk)_live_\S+$/.test(env.STRIPE_LIVE_KEY||'')) throw Error('configuration')
   return new Stripe(env.STRIPE_LIVE_KEY,{timeout:8000,maxNetworkRetries:1})
 }
-async function abacate(env, path, data) {
-  if (!/^abc_prod_\S+$/.test(env.ABACATEPAY_LIVE_KEY||'')) throw Error('configuration')
-  const result = await fetch('https://api.abacatepay.com/v2/transparents/'+path,{
-    method:data?'POST':'GET',redirect:'manual',signal:AbortSignal.timeout(10000),
-    headers:{Authorization:'Bearer '+env.ABACATEPAY_LIVE_KEY,'Content-Type':'application/json'},
-    ...(data?{body:JSON.stringify(data)}:{})
-  })
-  if(!result.ok) throw Error('provider')
-  const response=await result.json()
-  if(response.success!==true||!response.data) throw Error('provider')
-  return response.data
+function infiniteReady(env) {
+  return /^inchk_\S+$/.test(env.INFINITEPAY_API_KEY||'') &&
+    typeof env.INFINITEPAY_HANDLE==='string' && /^[^$\s]{1,80}$/.test(env.INFINITEPAY_HANDLE)
 }
+async function infinite(env, endpoint, data) {
+  if(!infiniteReady(env))throw Error('configuration')
+  const result=await fetch('https://api.checkout.infinitepay.io/'+endpoint,{
+    method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),
+    headers:{'X-Api-Key':env.INFINITEPAY_API_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({handle:env.INFINITEPAY_HANDLE,...data})
+  })
+  if(!result.ok)throw Error('provider')
+  return await result.json()
+}
+function validInfiniteUrl(value) {
+  try{
+    const u=new URL(value)
+    return ['https://checkout.infinitepay.com.br','https://checkout.infinitepay.io'].includes(u.origin)&&!u.username&&!u.password&&u.pathname!=='/'
+  }catch{return false}
+}
+const providerField=value=>typeof value==='string'&&/^[A-Za-z0-9_.:-]{1,200}$/.test(value)
 async function readRaw(req, limit) {
   const reader=req.body?.getReader()
   if(!reader) throw Error('body')
@@ -62,10 +67,6 @@ function stripeMatches(s,row) {
   return s && typeof s.id==='string' && s.id.startsWith('cs_live_') && (!row.session||s.id===row.session) &&
     s.livemode===true && s.mode==='payment' && s.currency==='brl' && s.amount_total===row.amount &&
     s.client_reference_id===row.id && s.metadata?.product===product && row.method==='stripe'
-}
-function pixMatches(p,row) {
-  return p && typeof p.id==='string' && p.id.startsWith('pix_char_') && (!row.session||p.id===row.session) &&
-    p.devMode===false && p.amount===row.amount && p.externalId===row.id && row.method==='pix'
 }
 // One atomic update sets paid and live_payment, invoking the D1 on_paid
 // trigger at most once. Out-of-order pending/expired events cannot undo paid.
@@ -86,11 +87,28 @@ async function stripeReconcile(env,row,s,eventType='') {
   } else if(s.status==='expired'||eventType==='checkout.session.async_payment_failed') await expire(env,row)
   return true
 }
-async function pixReconcile(env,row,p) {
-  if(!pixMatches(p,row)) return false
-  if(p.status==='PAID') await confirm(env,row,p.id,p.id)
-  else if(['EXPIRED','CANCELLED'].includes(p.status)) await expire(env,row)
-  return true
+// The webhook is unsigned. Treat its identifiers only as lookup hints.
+async function infiniteReconcile(env,row,hint) {
+  if(row.method!=='pix'||!row.provider_order||hint.order_nsu!==row.provider_order||
+     !providerField(hint.slug)||!providerField(hint.transaction_nsu)||!row.session)return false
+  const transaction='infinitepay:'+hint.transaction_nsu
+  if(row.provider_payment)return row.provider_payment===transaction&&row.provider_invoice===hint.slug
+  const current=await infinite(env,'payment_check',{
+    order_nsu:row.provider_order,transaction_nsu:hint.transaction_nsu,slug:hint.slug
+  })
+  if(current?.success!==true||current?.paid!==true)return false
+  if(current.amount!==row.amount||!Number.isInteger(current.paid_amount)||current.paid_amount<row.amount||
+     !['pix','credit_card'].includes(current.capture_method))return false
+  // A transaction may settle only one order. The unique partial index also
+  // protects concurrent callbacks; a repeated genuine callback is harmless.
+  await sql(env,`UPDATE orders SET status='paid',paid=?,live_payment=1,
+    provider_payment=?,provider_invoice=?,provider_capture=?,response=NULL
+    WHERE id=? AND checkout_mode='live' AND authorized_test=0 AND paid IS NULL
+    AND status IN ('pending','expired') AND provider_order=? AND expires>?
+    AND NOT EXISTS(SELECT 1 FROM orders WHERE provider_payment=? AND id!=?)`,
+    Date.now(),transaction,hint.slug,current.capture_method,row.id,row.provider_order,Date.now(),transaction,row.id).run()
+  const final=await rowById(env,row.id)
+  return final?.provider_payment===transaction&&final?.provider_invoice===hint.slug
 }
 // Refund/dispute notification flags a paid order for manual review, never
 // initiates a refund. Pending production is prevented by the claim guard.
@@ -120,26 +138,15 @@ async function stripeWebhook(req,env,raw) {
   if(!await stripeReconcile(env,row,s,evt.type)) return fail(400,'mismatch')
   return json(200,{received:true})
 }
-async function pixWebhook(req,env,raw) {
-  if((env.ABACATEPAY_LIVE_WEBHOOK_SECRET||'').length<32)return fail(503,'configuration')
-  const signature=createHmac('sha256',abacatePublicKey).update(raw).digest('base64')
-  if(!safeEqual(req.headers.get('x-webhook-secret'),env.ABACATEPAY_LIVE_WEBHOOK_SECRET)||!safeEqual(req.headers.get('x-webhook-signature'),signature))return fail(401,'signature')
-  let evt
-  try{evt=JSON.parse(raw.toString('utf8'))}catch{return fail(400,'payload')}
-  if(evt.devMode!==false||evt.apiVersion!==2||!['transparent.completed','transparent.refunded','transparent.disputed','transparent.lost'].includes(evt.event))return json(200,{ignored:true})
-  const p=evt.data?.transparent
-  if(!orderId.test(p?.externalId||'')||evt.data?.payerInformation?.method!=='PIX')return json(200,{ignored:true})
-  const row=await rowById(env,p.externalId)
+async function infiniteWebhook(req,env,raw) {
+  if(!infiniteReady(env))return fail(503,'configuration')
+  let event
+  try{event=JSON.parse(raw.toString('utf8'))}catch{return fail(400,'payload')}
+  if(!orderId.test(event?.order_nsu||'')||!providerField(event?.invoice_slug)||!providerField(event?.transaction_nsu))return fail(400,'payload')
+  const row=await sql(env,"SELECT * FROM orders WHERE provider_order=? AND checkout_mode='live' AND method='pix' AND expires>?",event.order_nsu,Date.now()).first()
   if(!row)return json(200,{ignored:true})
-  if(!pixMatches(p,row))return fail(400,'mismatch')
-  // The published HMAC key is public. Independently verify the actual
-  // payment with our private production API key before granting fulfillment.
-  const current=await abacate(env,'get?id='+encodeURIComponent(p.id))
-  if(!pixMatches(current,row))return fail(400,'mismatch')
-  if(current.status==='REFUNDED')await hold(env,row,'refunded')
-  else if(current.status==='UNDER_DISPUTE')await hold(env,row,'disputed')
-  else if(!await pixReconcile(env,row,current))return fail(400,'mismatch')
-  return json(200,{received:true})
+  if(!await infiniteReconcile(env,row,{...event,slug:event.invoice_slug}))return fail(400,'unconfirmed')
+  return json(200,{success:true})
 }
 async function create(req,env,method,test=false) {
   const origin=productionOrigin(env)
@@ -156,8 +163,8 @@ async function create(req,env,method,test=false) {
   const row=await rowById(env,id)
   if(!row||row.method!==method||row.details!==details||row.status!=='pending')return fail(409,'conflict')
   if(row.response)return json(200,JSON.parse(row.response))
-  // Pix only promises deduplication while a charge is pending; never issue
-  // another charge for an ambiguous create. Stripe provides durable idempotency.
+  // Never create a second InfinitePay link for an ambiguous request.
+  // Stripe provides durable idempotency.
   if(!reserve.meta.changes&&method==='pix')return fail(409,'creation_pending')
   let response
   if(method==='stripe') {
@@ -170,11 +177,22 @@ async function create(req,env,method,test=false) {
       success_url:origin+'/#stripe-success',cancel_url:origin+'/#stripe-cancel'
     },{idempotencyKey:product+'-live-'+id})
     if(!stripeMatches(s,row)||!s.url||new URL(s.url).origin!=='https://checkout.stripe.com')return fail(502,'mismatch')
-    response={id:s.id,url:s.url,live:true}
+    response={id:s.id,url:s.url,gateway:'stripe',live:true}
   } else {
-    const p=await abacate(env,'create',{method:'PIX',data:{amount,externalId:id,expiresIn:900,description:theme.name,metadata:{product}}})
-    if(!pixMatches(p,row)||p.status!=='PENDING'||typeof p.brCode!=='string'||typeof p.brCodeBase64!=='string'||!p.expiresAt)return fail(502,'mismatch')
-    response={id:p.id,code:p.brCode,image:p.brCodeBase64,expiresAt:p.expiresAt,live:true}
+    const ref=crypto.randomUUID(), session=crypto.randomUUID()
+    const deadline=now+30*60000
+    // Reserve private order reference before calling the gateway. The
+    // public provider order_nsu is not the browser's delivery credential.
+    await sql(env,"UPDATE orders SET provider_order=?,payment_expires=? WHERE id=? AND checkout_mode='live' AND provider_order IS NULL",ref,deadline,id).run()
+    const p=await infinite(env,'links',{
+      items:[{quantity:1,price:amount,description:theme.product}],
+      order_nsu:ref, redirect_url:origin+'/pagamento/retorno',
+      webhook_url:origin+'/api/webhooks/infinitepay',
+      options:{single_payment:true,valid_until:new Date(deadline).toISOString(),require_delivery_address:false,
+        assured_installments:1,payment_methods_enabled:['credit_card','pix']}
+    })
+    if(!validInfiniteUrl(p?.url))return fail(502,'mismatch')
+    response={id:session,url:p.url,gateway:'infinitepay',expiresAt:new Date(deadline).toISOString(),live:true}
   }
   await sql(env,"UPDATE orders SET session=?,response=? WHERE id=? AND checkout_mode='live' AND session IS NULL AND status='pending'",response.id,JSON.stringify(response),id).run()
   const saved=await rowById(env,id)
@@ -183,10 +201,16 @@ async function create(req,env,method,test=false) {
 async function status(req,env,row) {
   if(req.headers.get('origin')!==productionOrigin(env))return fail(403,'origin')
   if(!row.session||req.headers.get('x-session-id')!==row.session)return fail(404,'session')
-  if(row.status==='pending') {
-    const ok=row.method==='stripe'?await stripeReconcile(env,row,await stripe(env).checkout.sessions.retrieve(row.session)):
-      await pixReconcile(env,row,await abacate(env,'get?id='+encodeURIComponent(row.session)))
-    if(!ok)return fail(502,'mismatch')
+  if(row.status==='pending'||(row.status==='expired'&&row.provider_order)) {
+    if(row.method==='stripe'){
+      if(!await stripeReconcile(env,row,await stripe(env).checkout.sessions.retrieve(row.session)))return fail(502,'mismatch')
+    }else if(row.provider_order){
+      let hint={}
+      if(req.body)try{hint=JSON.parse((await readRaw(req,8192)).toString('utf8'))}catch{return fail(400,'payload')}
+      if(hint?.order_nsu||hint?.transaction_nsu||hint?.slug){
+        if(!await infiniteReconcile(env,row,hint))return fail(400,'unconfirmed')
+      }else if(row.payment_expires&&Date.now()>row.payment_expires)await expire(env,row)
+    }else return fail(409,'legacy_payment')
   }
   const final=await rowById(env,row.id)
   return json(200,{paid:final?.status==='paid'&&final?.live_payment===1,status:final?.status||'expired',live:final?.live_payment===1})
@@ -197,7 +221,8 @@ export async function livePayment(req,env,path,{admin=false}={}) {
   try {
     if(path==='/api/checkout/config')return json(200,(({card,pix})=>({card,pix}))(paymentConfig(env,new URL(req.url).origin)))
     if(path==='/api/webhooks/stripe-live')return await stripeWebhook(req,env,await readRaw(req,524288))
-    if(path==='/api/webhooks/abacatepay-live')return await pixWebhook(req,env,await readRaw(req,524288))
+    if(path==='/api/webhooks/infinitepay')return await infiniteWebhook(req,env,await readRaw(req,8192))
+    if(path==='/api/webhooks/abacatepay-live')return fail(410,'retired')
     if(['/api/checkout','/api/pix','/api/admin/live-card','/api/admin/live-pix'].includes(path))
       return await create(req,env,['/api/pix','/api/admin/live-pix'].includes(path)?'pix':'stripe',admin)
     if(path==='/api/checkout/status') {
@@ -208,4 +233,14 @@ export async function livePayment(req,env,path,{admin=false}={}) {
     }
     return fail(404,'path')
   } catch {return fail(502,'provider')}
+}
+
+// Operator must first verify the refund in the InfinitePay app; payment_check
+// does not expose an authenticated refund event.
+export async function recordInfiniteRefund(env,id) {
+  if(!orderId.test(id||''))return false
+  const row=await rowById(env,id)
+  if(!row||row.status!=='paid'||!row.provider_payment?.startsWith('infinitepay:'))return false
+  await hold(env,row,'refunded')
+  return true
 }
