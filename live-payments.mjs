@@ -161,7 +161,7 @@ async function create(req,env,method,test=false) {
   const reserve=await sql(env,`INSERT OR IGNORE INTO orders(id,method,amount,details,created,expires,checkout_mode)
     VALUES(?,?,?,?,?,?,'live')`,id,method,amount,details,now,expires).run()
   const row=await rowById(env,id)
-  if(!row||row.method!==method||row.details!==details||row.status!=='pending')return fail(409,'conflict')
+  if(!row||row.method!==method||row.amount!==amount||row.details!==details||row.status!=='pending')return fail(409,'conflict')
   if(row.response)return json(200,JSON.parse(row.response))
   // Never create a second InfinitePay link for an ambiguous request.
   // Stripe provides durable idempotency.

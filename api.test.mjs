@@ -30,7 +30,7 @@ const paid = {
   status: 'complete',
   livemode: false,
   currency: 'brl',
-  amount_total: 2490,
+  amount_total: 100,
 }
 
 async function setup(
@@ -98,7 +98,7 @@ test('o servidor define preço, método, retorno e idempotência', async (t) => 
   })
   assert.equal((await post('', {}, { ...form, amount: 1 })).status, 200)
   const [data, options] = args
-  assert.equal(data.line_items[0].price_data.unit_amount, 2490)
+  assert.equal(data.line_items[0].price_data.unit_amount, 100)
   assert.equal(data.line_items[0].price_data.currency, 'brl')
   assert.equal(data.success_url, origin + '/#stripe-success')
   assert.deepEqual(data.payment_method_types, ['card'])
@@ -176,7 +176,7 @@ test('Stripe assinado, persistência, acesso restrito e duplicatas', async (t) =
     )
   const other = await setup(t, {}, undefined, file)
   const report = await (await other('admin/orders', admin)).json()
-  assert.deepEqual(report.totals, { total: 1, paid: 1, revenue: 2490 })
+  assert.deepEqual(report.totals, { total: 1, paid: 1, revenue: 100 })
   assert.ok(!JSON.stringify(report).includes(form.email))
   assert.equal(
     (await other('/status', { 'x-session-id': 'another' })).status,
@@ -190,7 +190,7 @@ test('Pix de teste, reaproveitamento, assinatura e conferência de valor', async
     id: 'pix_char_fixture',
     externalId: order,
     devMode: true,
-    amount: 2490,
+    amount: 100,
     status: 'PENDING',
     brCode: 'test',
     brCodeBase64: 'fixture',
@@ -229,14 +229,14 @@ test('Pix de teste, reaproveitamento, assinatura e conferência de valor', async
       event,
     )
   }
-  assert.equal((await notify(2490, false)).status, 400)
+  assert.equal((await notify(100, false)).status, 400)
   assert.equal((await notify(1)).status, 400)
-  assert.equal((await notify(2490)).status, 200)
-  assert.equal((await notify(2490)).status, 200)
+  assert.equal((await notify(100)).status, 200)
+  assert.equal((await notify(100)).status, 200)
   assert.equal((await (await post('/status', headers)).json()).paid, true)
   assert.equal(
     (await (await post('admin/orders', admin)).json()).totals.revenue,
-    2490,
+    100,
   )
 })
 
@@ -244,7 +244,7 @@ test('Pix rejeita retorno de produção e detecta expiração', async (t) => {
   const charge = {
     id: 'pix_char_test',
     devMode: false,
-    amount: 2490,
+    amount: 100,
     status: 'PENDING',
     brCode: 'test',
     brCodeBase64: 'test',

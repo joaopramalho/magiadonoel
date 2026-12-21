@@ -200,8 +200,8 @@ return <>
 <button className="primary" disabled={busy} onClick={checkout}>{busy?'Aguarde…':!d.email?'Preencher pedido':pix?'Ir para o pagamento':'Pagar com cartão'}</button></>}
 {(n===7||n===8)&&!checkoutOpen&&<><div className="summary"><b>Compras em breve</b><p>Sua mensagem pode ser personalizada e revisada. Estamos finalizando a abertura dos pagamentos.</p><strong>{price}</strong><small>Pagamento único, sem assinatura</small></div><button className="primary" onClick={()=>go(6)}>Voltar à minha carta</button><a className="outline" href={'mailto:'+seller.email}>Falar com atendimento</a></>}
 {n===9&&qr&&<>
-<p>{qr.live===true?'Abra o aplicativo do seu banco, escolha Pix e pague R$ 24,90 com o QR Code ou com o código copia e cola.':'Este código pertence a uma sessão de teste anterior. Não faça uma transferência.'}</p>
-<img className="pix-code" alt={qr.live===true?"QR Code Pix de R$ 24,90":"QR Code Pix de teste"} src={qr.image.startsWith('data:image/png;base64,')?qr.image:'data:image/png;base64,'+qr.image}/>
+<p>{qr.live===true?'Abra o aplicativo do seu banco, escolha Pix e pague o valor informado no QR Code ou com o código copia e cola.':'Este código pertence a uma sessão de teste anterior. Não faça uma transferência.'}</p>
+<img className="pix-code" alt={qr.live===true?"QR Code Pix":"QR Code Pix de teste"} src={qr.image.startsWith('data:image/png;base64,')?qr.image:'data:image/png;base64,'+qr.image}/>
 <p>Válido até {new Date(qr.expiresAt).toLocaleTimeString('pt-BR')}</p>
 <input readOnly value={qr.code} aria-label="Pix Copia e Cola"/>
 {action('Copiar código Pix',()=>copy(qr.code),true)}
