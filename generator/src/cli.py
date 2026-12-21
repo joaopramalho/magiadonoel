@@ -64,11 +64,17 @@ def doctor(s):
     check("Espaço livre > 1 GB", lambda: shutil.disk_usage(s.state).free > 10**9)
     print("Modo:", s.generation_mode, "mock:", s.mock)
     if not s.mock:
-        check("Credenciais e limites", lambda: s.check_paid() is None)
+        print("Lip sync:", s.lipsync_provider)
+        issues = s.paid_issues()
+        for label in issues:
+            problems.append(label)
+            print("FALHA", label)
+        if not issues:
+            print("OK Configuração local de credenciais e limites")
         lip_host = "https://api.varg.ai" if s.lipsync_provider == "varg" else "https://api.sync.so"
         for url in ["https://api.elevenlabs.io", lip_host]:
-            check(url, lambda url=url: httpx.head(url, timeout=5).status_code < 500)
-    if s.generation_mode == "worker" or s.generator_token:
+            check("Conectividade " + url, lambda url=url: httpx.head(url, timeout=5).status_code < 500)
+    if s.generation_mode == "worker" or (s.generation_mode == "mock" and s.generator_token):
 
         def health():
             with client(s) as http:

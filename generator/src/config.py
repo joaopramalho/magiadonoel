@@ -99,26 +99,31 @@ class Settings(BaseSettings):
             self.generation_mode == "worker" and not self.allow_paid_api_calls
         )
 
-    def check_paid(self):
+    def paid_issues(self):
+        """Share validation with doctor without exposing configuration values."""
         if self.mock:
-            return
-        if not self.allow_paid_api_calls or not all(
-            [
-                self.elevenlabs_api_key,
-                self.varg_api_key if self.lipsync_provider == "varg" else self.sync_api_key,
-                self.varg_download_hosts if self.lipsync_provider == "varg" else self.sync_download_hosts,
-                re.fullmatch(r"[\w-]+", self.elevenlabs_voice_id),
-            ]
+            return {}
+        issues = {}
+        if not self.allow_paid_api_calls:
+            issues["ALLOW_PAID_API_CALLS deve ser true"] = "paid_disabled"
+        for name in ("elevenlabs_api_key", self.lipsync_provider + "_api_key"):
+            if not getattr(self, name).get_secret_value().strip():
+                issues[name.upper() + " ausente"] = "paid_disabled"
+        hosts = self.lipsync_provider + "_download_hosts"
+        if not getattr(self, hosts).strip():
+            issues[hosts.upper() + " ausente"] = "paid_disabled"
+        if not re.fullmatch(r"[\w-]+", self.elevenlabs_voice_id):
+            issues["ELEVENLABS_VOICE_ID ausente ou inválido"] = "paid_disabled"
+        for name in (
+            "max_cost_per_order_usd", "max_daily_cost_usd", "usd_per_1000_chars",
+            "varg_max_credits" if self.lipsync_provider == "varg" else "usd_per_sync_second",
+            "brl_per_usd",
         ):
-            raise Review("paid_disabled")
-        if (
-            min(
-                self.max_cost_per_order_usd,
-                self.max_daily_cost_usd,
-                self.usd_per_1000_chars,
-                self.varg_max_credits if self.lipsync_provider == "varg" else self.usd_per_sync_second,
-                self.brl_per_usd,
-            )
-            <= 0
-        ):
-            raise Review("budget")
+            if getattr(self, name) <= 0:
+                issues[name.upper() + " deve ser maior que zero"] = "budget"
+        return issues
+
+    def check_paid(self):
+        issues = self.paid_issues()
+        if issues:
+            raise Review(next(iter(issues.values())))
