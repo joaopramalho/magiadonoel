@@ -16,20 +16,68 @@ export function recipient(env, order) {
   return null
 }
 
-export function message(origin, token, expires) {
+// The email only includes the first name in the body. Never put it in a URL or subject.
+export function message(origin, token, expires, details = {}, support = '') {
   const url = origin + '/api/watch/' + token
-  const date = new Date(expires).toLocaleString('pt-BR', {timeZone:'America/Sao_Paulo'})
-  const notice = 'Link privado até ' + date + ' (horário de Brasília). Quem tiver o link poderá assistir. Salve uma cópia antes desse prazo.'
+  const raw = details.name || details.child_name
+  const first = typeof raw === 'string' ? raw.normalize('NFC').trim().split(/\s+/)[0] : ''
+  const name = /^[\p{L}][\p{L}\p{M}’'-]{0,29}$/u.test(first) ? first : ''
+  const title = name ? 'Uma surpresa para ' + name + '!' : 'A surpresa está pronta!'
+  const date = new Date(expires).toLocaleString('pt-BR', {
+    timeZone:'America/Sao_Paulo', day:'2-digit', month:'2-digit', year:'numeric',
+    hour:'2-digit', minute:'2-digit', hour12:false,
+  }).replace(',', ' às')
+  const contact = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(support) ? support : ''
+  const note = 'Se puder, grave a reação ao ouvir o próprio nome. É uma lembrança para guardar.'
+  const privateNote = 'Quem tiver este link poderá assistir. Compartilhe apenas com pessoas de confiança.'
+  const preheader = 'Seu vídeo está pronto. Assista em família e baixe uma cópia para guardar.'
   return {
-    subject: 'Seu vídeo do Papai Noel está pronto 🎄',
-    text: 'A surpresa está pronta!\n\nAssistir ao vídeo: ' + url +
-      '\nBaixar o vídeo: ' + url + '?download=1\n\n' + notice,
-    html: `<div style="font:18px/1.5 Arial,sans-serif;background:#fffaf2;color:#153f33;padding:28px;text-align:center">
-      <p>Magia do Noel</p><h1 style="font: bold 28px Georgia">A surpresa está pronta!</h1>
-      <p>Escolha um momento especial para assistir em família.</p>
-      <p><a href="${url}" style="display:inline-block;padding:14px 24px;background:#a6192e;color:white;border-radius:10px;text-decoration:none;font-weight:bold">Assistir ao vídeo</a></p>
-      <p><a style="color:#153f33" href="${url}?download=1">Baixar o vídeo</a></p>
-      <p style="font-size:14px">${notice}</p></div>`,
+    subject: 'Chegou sua mensagem do Papai Noel 🎄',
+    text: [
+      'Magia do Noel', title, note, 'Assistir ao vídeo: ' + url,
+      'Baixar o vídeo: ' + url + '?download=1',
+      'Disponível até ' + date + ' (horário de Brasília). ' + privateNote,
+      'Dúvidas frequentes: ' + origin + '/#duvidas',
+      ...(contact ? ['Atendimento: ' + contact] : []),
+    ].join('\n\n'),
+    html: `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><title>Magia do Noel</title>
+<style>
+@media only screen and (max-width:520px){
+  .shell{padding:0!important}.paper{border-radius:0!important}
+  .letter{padding:24px 20px 22px!important}.headline{font-size:30px!important;line-height:36px!important}
+  .footer{padding:18px 20px 24px!important}.brand{padding:15px 0!important;font-size:24px!important}
+}
+</style></head>
+<body style="margin:0;padding:0;background:#f2ecdf;color:#352b24;font-family:Arial,sans-serif">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${preheader}</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#f2ecdf">
+<tr><td align="center" class="shell" style="padding:26px 12px">
+<!--[if mso]><table role="presentation" width="560" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" class="paper" cellspacing="0" cellpadding="0" border="0" bgcolor="#fffaf1" style="max-width:560px;border-radius:16px;overflow:hidden">
+<tr><td align="center" bgcolor="#143f34" class="brand" style="padding:19px 0;color:#fff9eb;font:bold 27px/32px Georgia,serif;border-bottom:3px solid #d1ac65">
+<span style="color:#e5c27c;font-size:19px">✦</span>&nbsp; Magia do Noel &nbsp;<span style="color:#e5c27c;font-size:19px">✦</span></td></tr>
+<tr><td align="center" bgcolor="#143f34"><a href="${url}" style="color:#fff9eb;text-decoration:none">
+<img src="${origin}/cartinha-noel.jpg" alt="Papai Noel com a sua cartinha" width="560" style="border:0;display:block;width:100%;max-width:560px;height:auto;font:16px/32px Arial,sans-serif;color:#fff9eb"></a></td></tr>
+<tr><td align="center" class="letter" style="padding:28px 38px 24px">
+<h1 class="headline" style="font:normal 36px/43px Georgia,serif;color:#133e33;margin:0 0 12px;overflow-wrap:anywhere">${name ? 'Uma surpresa para <strong style="color:#a41729">' + name + '!</strong>' : title}</h1>
+<p style="font:17px/25px Arial,sans-serif;color:#493b31;margin:0 0 22px">${note}</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr><td bgcolor="#ac172a" align="center" style="border-radius:10px;mso-padding-alt:16px 12px">
+<a href="${url}" style="display:block;padding:16px 12px;color:#ffffff;font:bold 19px/24px Arial,sans-serif;text-decoration:none">Assistir ao vídeo</a></td></tr>
+<tr><td height="12" style="height:12px;font-size:0;line-height:0">&nbsp;</td></tr>
+<tr><td align="center" style="border:1px solid #9fafa0;border-radius:10px;mso-padding-alt:13px 10px">
+<a href="${url}?download=1" style="display:block;padding:13px 10px;color:#154336;font:bold 17px/24px Arial,sans-serif;text-decoration:none">Baixar para guardar</a></td></tr></table>
+<p style="margin:22px 0 0;font:italic 22px/28px Georgia,serif;color:#174437">Feliz Natal! <span style="color:#a47730">✦</span></p>
+</td></tr>
+<tr><td class="footer" align="center" style="padding:20px 34px 24px;border-top:1px solid #e3d5bc;color:#584c40;background:#f9f2e6;font:15px/22px Arial,sans-serif">
+Disponível até <strong>${date}</strong> (horário de Brasília).
+<p style="margin:8px 0 14px">${privateNote}</p>
+<a href="${origin}/#duvidas" style="color:#194a3c;font-weight:bold;text-decoration:underline">Dúvidas frequentes</a>${contact ? ' &nbsp;·&nbsp; <a href="mailto:' + contact + '" style="color:#194a3c;font-weight:bold;text-decoration:underline">Falar com a gente</a>' : ''}
+</td></tr></table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr></table></body></html>`,
   }
 }
 
@@ -63,7 +111,7 @@ export async function dispatchMail(env, id, send = fetch) {
       headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json',
         'Idempotency-Key':'video/'+id+'/'+row.nonce},
       body:JSON.stringify({from:'Magia do Noel <'+env.EMAIL_FROM+'>',to:[to],
-        ...message(env.PUBLIC_ORIGIN,token,order.expires)}),
+         ...message(env.PUBLIC_ORIGIN,token,order.expires,JSON.parse(order.details || '{}'),env.SUPPORT_EMAIL)}),
     })
     if (response.ok && (await response.json()).id) return finish('accepted')
     reason='http_'+response.status

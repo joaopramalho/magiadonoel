@@ -75,3 +75,7 @@ Opcional. Configure `VITE_META_PIXEL_ID` com um pixel de teste separado e refaç
 2. Em ambiente de homologação autorizado, confira os recursos já configurados no Wrangler com GET /api/health e confirme que o bucket é privado. Mantenha os bindings DB e VIDEOS. Configure secrets do Worker para ADMIN_TOKEN, GENERATOR_TOKEN e gateways de teste. Nunca use prefixo VITE_ em segredos. Configure o endereço HTTPS no Mac e aplique as migrations remotas apenas com autorização.
 3. Confira limites de CPU, requisições, operações R2 e gravações D1 no plano disponível. Teste a fila, expiração, custos e reprodução em aparelhos reais. Proteja o painel também com Cloudflare Access se disponível.
 4. A versão atual recusa pagamentos Stripe live e verifica Pix devMode. Uma versão para vendas exige habilitação específica, homologação dos gateways reais, revisão da comunicação de teste, conciliação e estornos. Não troque apenas as chaves.
+
+### Cartinha de entrega
+
+A capa pública `/cartinha-noel.jpg` usa a arte da página inicial. Apenas o primeiro nome entra no corpo do e-mail, inclusive na versão em texto. O assunto, a imagem e as URLs não incluem o nome. O link para dúvidas aparece sempre. Para mostrar também o contato direto, configure `SUPPORT_EMAIL` com uma caixa que receba mensagens. O remetente continua definido por `EMAIL_FROM`.
