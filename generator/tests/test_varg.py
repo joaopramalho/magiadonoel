@@ -19,7 +19,7 @@ class VargTest(unittest.TestCase):
         self.sample = root / "input"
         self.sample.write_bytes(b"sample")
         self.cfg = Settings(_env_file=None, state=root, generation_mode="local",
-                            lipsync_provider="varg", varg_api_key="test", varg_max_credits=50,
+                            enable_lipsync=True, lipsync_provider="varg", varg_api_key="test", varg_max_credits=50,
                             allow_paid_api_calls=True, elevenlabs_voice_id="voice",
                             elevenlabs_api_key="test", max_daily_cost_usd=1,
                             max_cost_per_order_usd=0.6, usd_per_1000_chars=0.08, brl_per_usd=5)

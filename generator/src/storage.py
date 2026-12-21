@@ -59,7 +59,7 @@ class Ledger:
         self.guard()
         s = self.cfg
         s.check_paid()
-        if s.mock:
+        if s.mock or (seconds and not s.enable_lipsync):
             raise Review("paid_disabled")
         cost = chars * s.usd_per_1000_chars / 1000 + seconds * s.usd_per_sync_second
         # Reserve the maximum per intro, even when the estimate is lower.

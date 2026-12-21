@@ -31,7 +31,10 @@ def doctor(s):
     encoders = run(["ffmpeg", "-encoders"]) if shutil.which("ffmpeg") else b""
     check("H.264 e AAC", lambda: b"libx264" in encoders and b" aac " in encoders)
     print("VideoToolbox:", b"h264_videotoolbox" in encoders)
-    for name in ["intro", "intro_mock", "letter", "book", "elves", "outro_synced"]:
+    scenes = ["intro", "letter", "book", "elves", "outro_synced"]
+    if s.enable_lipsync and s.mock:
+        scenes.append("intro_mock")
+    for name in scenes:
         check(
             name,
             lambda name=name: (
@@ -63,16 +66,18 @@ def doctor(s):
         check(name, writable)
     check("Espaço livre > 1 GB", lambda: shutil.disk_usage(s.state).free > 10**9)
     print("Modo:", s.generation_mode, "mock:", s.mock)
+    print("Lip sync:", s.lipsync_provider if s.enable_lipsync else "desativado")
     if not s.mock:
-        print("Lip sync:", s.lipsync_provider)
         issues = s.paid_issues()
         for label in issues:
             problems.append(label)
             print("FALHA", label)
         if not issues:
             print("OK Configuração local de credenciais e limites")
-        lip_host = "https://api.varg.ai" if s.lipsync_provider == "varg" else "https://api.sync.so"
-        for url in ["https://api.elevenlabs.io", lip_host]:
+        urls = ["https://api.elevenlabs.io"]
+        if s.enable_lipsync:
+            urls.append("https://api.varg.ai" if s.lipsync_provider == "varg" else "https://api.sync.so")
+        for url in urls:
             check("Conectividade " + url, lambda url=url: httpx.head(url, timeout=5).status_code < 500)
     if s.generation_mode == "worker" or (s.generation_mode == "mock" and s.generator_token):
 

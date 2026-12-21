@@ -61,7 +61,7 @@ class Sync:
 
     def create(self, video, audio, key):
         self.cfg.check_paid()
-        if self.cfg.mock:
+        if self.cfg.mock or not self.cfg.enable_lipsync:
             raise Review("paid_disabled")
         with video.open("rb") as v, audio.open("rb") as a:
             r = self.http.post(

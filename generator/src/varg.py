@@ -79,7 +79,7 @@ class Varg:
 
     def create(self, video, audio, key):
         self.cfg.check_paid()
-        if self.cfg.mock or self.cfg.lipsync_provider != "varg":
+        if self.cfg.mock or not self.cfg.enable_lipsync or self.cfg.lipsync_provider != "varg":
             raise Review("paid_disabled")
         payload, cost = self.quote(video, audio)
         if cost > self.cfg.varg_max_credits:

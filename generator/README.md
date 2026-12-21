@@ -32,7 +32,7 @@ Use `fixtures/miguel.json` como modelo. O identificador deve ter 1 a 80 letras A
 
 | Intervalo | Conteúdo | Trabalho personalizado |
 | --- | --- | --- |
-| 0–8 s | intro.mp4 | Voz isolada, Sync lipsync-2 e cache |
+| 0–8 s | intro.mp4 | Abertura original com voz personalizada |
 | 8–16 s | letter.mp4 | Cartinha e áudio fixos |
 | 16–24 s | book.mp4 | Voz, nome, idade e conquista ou mensagem alternativa |
 | 24–32 s | elves.mp4 | Narração com ou sem desejo |
@@ -42,13 +42,17 @@ Edite `assets/templates/layout.json`. Cada caixa usa centro x e y, largura e alt
 
 As falas são encurtadas antes da síntese quando possível. O áudio pode ser acelerado até 15%. Acima do limite, o gerador sinaliza too_long para revisão. Não corta a voz do pedido. As legendas fixas estão em captions.ass. Os demais trechos usam alinhamento do ElevenLabs ou distribuição proporcional quando faltam tempos ou há substituição de pronúncia. A música abaixa com a voz e a mixagem final usa loudnorm. Há um único encode de vídeo no caminho normal.
 
+## Abertura sem sincronização labial
+
+Por padrão, ENABLE_LIPSYNC=false usa intro.mp4 com a voz personalizada. Os movimentos da boca permanecem os do vídeo original. A despedida continua pré-gravada. A configuração anterior LIPSYNC_PROVIDER=varg sozinha não ativa a sincronização. O gerador ignora aberturas sincronizadas em cache e preserva o cache das vozes. Reinicie o processo do Mac depois de atualizar o código.
+
 ## APIs e orçamento
 
 Chamadas pagas exigem **ALLOW_PAID_API_CALLS=true** e modo local ou worker explícito. Não habilite isso em uma fila pública de demonstração. Inclusive testes administrativos e pagamentos confirmados em sandbox podem acionar geração paga quando habilitada.
 
 1. Configure ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID e o modelo da voz aprovada. Confira STABILITY, SIMILARITY, STYLE, SPEED, LANGUAGE=pt e OUTPUT_FORMAT. O modelo padrão é uma configuração inicial, não há confirmação de que foi o modelo da voz fornecida.
-2. Para Sync direto, configure SYNC_API_KEY, LIPSYNC_PROVIDER=sync, SYNC_MODEL=lipsync-2 e SYNC_DOWNLOAD_HOSTS com hosts HTTPS exatos autorizados pelo fornecedor separados por vírgula, sem esquema, espaços, curingas ou caminhos. A chave da API não acompanha o download. Redirecionamentos são recusados. O limite de polling padrão é 600 s.
-3. Preencha USD_PER_1000_CHARS, USD_PER_SYNC_SECOND (somente Sync direto) e BRL_PER_USD conforme seu plano e câmbio. Configure MAX_COST_PER_ORDER_USD e MAX_DAILY_COST_USD positivos. Zero bloqueia o uso pago. O cálculo é caracteres × preço por mil ÷ 1000 + segundos × preço por segundo, multiplicado pelo câmbio para BRL. A estimativa exclui infraestrutura, gateway, impostos, arredondamentos e mensalidades.
+2. Somente para reativar Sync direto, configure ENABLE_LIPSYNC=true, SYNC_API_KEY, LIPSYNC_PROVIDER=sync, SYNC_MODEL=lipsync-2 e SYNC_DOWNLOAD_HOSTS com hosts HTTPS exatos autorizados pelo fornecedor separados por vírgula, sem esquema, espaços, curingas ou caminhos. A chave da API não acompanha o download. Redirecionamentos são recusados. O limite de polling padrão é 600 s.
+3. Preencha USD_PER_1000_CHARS, USD_PER_SYNC_SECOND (somente Sync direto ativado) e BRL_PER_USD conforme seu plano e câmbio. Configure MAX_COST_PER_ORDER_USD e MAX_DAILY_COST_USD positivos. Zero bloqueia o uso pago. O cálculo é caracteres × preço por mil ÷ 1000 + segundos × preço por segundo, multiplicado pelo câmbio para BRL. A estimativa exclui infraestrutura, gateway, impostos, arredondamentos e mensalidades.
 4. Antes de usar dados reais, homologue uma amostra fictícia autorizada e confira os valores no painel dos fornecedores. As integrações foram conferidas com a documentação dos SDKs oficiais elevenlabs 2.85.0 e syncsdk 0.5.0 e respostas simuladas. Consulte [ElevenLabs](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps) e [Sync](https://docs.sync.so/) para o contrato do seu plano.
 
 ### Varg com Sync v2
@@ -58,6 +62,7 @@ Para usar [sync_v2](https://varg.ai/models/sync_v2) na abertura de oito segundos
 ```dotenv
 GENERATION_MODE=mock
 ALLOW_PAID_API_CALLS=false
+ENABLE_LIPSYNC=true
 LIPSYNC_PROVIDER=varg
 VARG_API_KEY=
 VARG_DOWNLOAD_HOSTS=s3.varg.ai
@@ -107,4 +112,4 @@ Use BuildKit. Em redes com CA própria, o build aceita o segredo opcional `--sec
 
 ## Pendências para venda
 
-Os arquivos sincronizados do exemplo e da despedida exibem a marca Sync. Obtenha os originais licenciados e confirme também os direitos dos demais vídeos, vozes, trilha e efeitos. A abertura do mock é específica de Miguel. Faltam as credenciais, valores, domínio de download e parâmetros exatos da voz de produção. Valide o lançamento automático, VideoToolbox e reprodução em iPhone e Android reais. O desenvolvimento e os testes locais foram feitos em Linux.
+Os arquivos sincronizados do exemplo e da despedida exibem a marca Sync. Obtenha os originais licenciados e confirme também os direitos dos demais vídeos, vozes, trilha e efeitos. O vídeo intro_mock.mp4 só é usado no mock de Miguel com sincronização ativada. Faltam as credenciais, valores, domínio de download e parâmetros exatos da voz de produção. Valide o lançamento automático, VideoToolbox e reprodução em iPhone e Android reais. O desenvolvimento e os testes locais foram feitos em Linux.

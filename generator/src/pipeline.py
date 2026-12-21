@@ -128,7 +128,6 @@ def process(cfg, order, ledger, tmp, remote, http):
 
     stage("generating_voice")
     voice = ElevenLabs(cfg, http)
-    sync = (Varg if cfg.lipsync_provider == "varg" else Sync)(cfg, http, ledger)
     cache = Cache(ledger, remote)
     scripts_by_scene = scripts(order)
     sample = type(order).model_validate_json(
@@ -202,49 +201,52 @@ def process(cfg, order, ledger, tmp, remote, http):
                 json.loads(entry.read_bytes())["alignment"] if spoken == text else {}
             )
             captions[i] = (text, alignment, speed, delay, duration(raw))
-    stage("generating_lipsync")
-    intro_key = fingerprint(
-        VERSION,
-        keys[0],
-        digest(base.read_bytes()),
-        digest(tracks[0].read_bytes()),
-        cfg.sync_model,
-    )
+    intro = base
+    if cfg.enable_lipsync:
+        sync = (Varg if cfg.lipsync_provider == "varg" else Sync)(cfg, http, ledger)
+        stage("generating_lipsync")
+        intro_key = fingerprint(
+            VERSION,
+            keys[0],
+            digest(base.read_bytes()),
+            digest(tracks[0].read_bytes()),
+            cfg.sync_model,
+        )
 
-    def create_intro(path):
-        if cfg.mock:
-            shutil.copyfile(
-                SCENES / "intro_mock.mp4"
-                if scripts_by_scene[0] == examples[0] and not order.pronunciation
-                else base,
-                path,
-            )
-            return
-        row, external = ledger.reserve(intro_key, seconds=8)
-        if not external:
+        def create_intro(path):
+            if cfg.mock:
+                shutil.copyfile(
+                    SCENES / "intro_mock.mp4"
+                    if scripts_by_scene[0] == examples[0] and not order.pronunciation
+                    else base,
+                    path,
+                )
+                return
+            row, external = ledger.reserve(intro_key, seconds=8)
+            if not external:
+                try:
+                    external = sync.create(base, tracks[0], intro_key)
+                except Review as exc:
+                    if str(exc) in ("varg_budget", "varg_balance", "varg_quote_format",
+                                    "varg_key", "varg_credits", "varg_quote_invalid", "download_host"):
+                        ledger.release_unsubmitted(row)
+                    raise
+                except Exception as exc:
+                    raise Review("uncertain") from exc
+                ledger.set(row, "started", external)
+            if remote:
+                remote.progress("generating_lipsync", ledger.stats(), external)
             try:
-                external = sync.create(base, tracks[0], intro_key)
+                sync.download(external, path)
             except Review as exc:
-                if str(exc) in ("varg_budget", "varg_balance", "varg_quote_format",
-                                "varg_key", "varg_credits", "varg_quote_invalid", "download_host"):
-                    ledger.release_unsubmitted(row)
+                if str(exc) == "sync_failed":
+                    ledger.set(row, "failed")
                 raise
-            except Exception as exc:
-                raise Review("uncertain") from exc
-            ledger.set(row, "started", external)
-        if remote:
-            remote.progress("generating_lipsync", ledger.stats(), external)
-        try:
-            sync.download(external, path)
-        except Review as exc:
-            if str(exc) == "sync_failed":
-                ledger.set(row, "failed")
-            raise
-        return row
+            return row
 
-    intro = cache.fetch(
-        "intros/" + intro_key + ".mp4", lambda p: validate(p, cfg, False), create_intro
-    )
+        intro = cache.fetch(
+            "intros/" + intro_key + ".mp4", lambda p: validate(p, cfg, False), create_intro
+        )
     stage("rendering")
     target = render(cfg, order, tmp, intro, captions, tracks)
     stage("uploading")

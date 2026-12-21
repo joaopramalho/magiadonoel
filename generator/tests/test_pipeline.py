@@ -52,6 +52,7 @@ def paid(cfg):
         generation_mode="local",
         allow_paid_api_calls=True,
         elevenlabs_api_key="dummy",
+        enable_lipsync=True,
         sync_api_key="dummy",
         elevenlabs_voice_id="fake",
         sync_download_hosts="media.invalid",
@@ -71,7 +72,7 @@ def order():
 
 def test_film(cfg, order):
     path, stats = generate(cfg, order)
-    assert stats["mock"] and stats["calls"] == 0 and stats["misses"] == 4
+    assert stats["mock"] and stats["calls"] == 0 and stats["misses"] == 3
     assert float(probe(path)["format"]["duration"]) == 40
     assert not list((cfg.state / "temp").iterdir())
 
