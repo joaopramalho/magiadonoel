@@ -16,7 +16,7 @@ function setup(live=1) {
     }}}
   db.prepare("INSERT INTO orders(id,method,amount,details,created,expires,live_payment) VALUES('abc','stripe',2490,?,?,?,?)")
     .run(JSON.stringify({name:'Miguel Silva',email:'client@example.test'}),Date.now(),Date.now()+3600000,live)
-  db.exec("UPDATE orders SET paid=1; UPDATE jobs SET stage='ready'; UPDATE jobs SET stage='ready'")
+  db.exec("UPDATE orders SET paid=1,status='paid'; UPDATE jobs SET stage='ready'; UPDATE jobs SET stage='ready'")
   return {db,env,state:()=>db.prepare('SELECT * FROM video_mail').get()}
 }
 test('browser closed, concurrent completion, private playback and explicit resend',async()=>{
@@ -141,3 +141,4 @@ test('letter fits small mobile screens, long names and desktop in Chromium', {sk
   const result=execFileSync(chrome,['--headless','--disable-gpu','--disable-background-networking','--user-data-dir='+dir+'/profile','--dump-dom','file://'+dir+'/check.html'],{encoding:'utf8',timeout:25000,maxBuffer:3000000})
   assert.ok(result.includes('<body>layout-ok</body>'))
 })
+

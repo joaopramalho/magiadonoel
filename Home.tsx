@@ -1,7 +1,7 @@
 import {track,enabled} from './pixel'
 import React,{useState,useEffect,useRef} from 'react'
 import {Gift,Mail,Play,Check,Plus,Heart,X,MessageCircle,ShieldCheck} from 'lucide-react'
-import {theme as t,price,faq,how,legalLinks,checkoutOpen} from './product'
+import {theme as t,price,faq,how,legalLinks} from './product'
 import {seller} from './legal'
 export function Star(){return <svg aria-hidden="true" className="star" viewBox="0 0 40 48"><path fill="currentColor" d="M20 0Q22 22 40 24Q22 26 20 48Q18 26 0 24Q18 22 20 0"/></svg>}
 export function Logo({home}:{home:()=>void}){return <button className="logo" onClick={home}><Star/>{t.name}<Star/></button>}
@@ -11,8 +11,8 @@ const ref=useRef<HTMLDialogElement>(null)
 useEffect(()=>{ref.current?.showModal();return ()=>ref.current?.close()},[])
 return <dialog aria-label={title} ref={ref} onCancel={close} onClick={e=>{if(e.target===ref.current)close()}}><article><button aria-label="Fechar" className="close" onClick={close}><X/></button><h2>{title}</h2>{children}</article></dialog>}
 export function Player({start=false}:{start?:boolean}){const [error,set]=useState(false);return error?<button className="outline" onClick={()=>set(false)}>Falha ao carregar. Tentar novamente</button>:<video poster={t.poster} src={t.sample} controls playsInline autoPlay={start} preload="none" onError={()=>set(true)} onPlay={()=>track('SampleVideoPlay')} onEnded={()=>track('SampleVideoCompleted')} aria-label="Vídeo personalizado do Miguel, com música e legendas"/>}
-export type Actions={go:(n:number,name?:string)=>void,open:(s:string)=>void}
-export function Home({go,open}:Actions){
+export type Actions={go:(n:number,name?:string)=>void,open:(s:string)=>void,checkoutOpen:boolean}
+export function Home({go,open,checkoutOpen}:Actions){
 const [stick,sticky]=useState(false)
 const buy=useRef<HTMLButtonElement>(null)
 useEffect(()=>{track('ViewContent');function scroll(){
