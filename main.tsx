@@ -236,5 +236,7 @@ return <>
 </>}
 const currentPath=location.pathname.replace(/\/$/,'') || '/'
 const policyTitle=Object.keys(policies).find(k=>policies[k].path===currentPath)
+if(policyTitle)document.title=policyTitle+' | Magia do Noel'
+else if(currentPath==='/admin')document.title='Administração | Magia do Noel'
 createRoot(document.getElementById('root')!).render(currentPath==='/admin'?<Admin/>:policyTitle?<LegalPage title={policyTitle}/>:<App/>)
 
