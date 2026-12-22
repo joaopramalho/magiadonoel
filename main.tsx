@@ -10,7 +10,7 @@ import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Gift,Check,Copy,Download,MessageCircle,RotateCcw,Play,PenLine,ChevronDown,CreditCard,QrCode,ChevronLeft,Snowflake} from 'lucide-react'
 import {Home,Modal,Player,Logo,Divider,PaymentBadges} from './Home'
-import {theme as t,price,phases,nextLabels,steps,recipients,achievements,wishes,info} from './product'
+import {theme as t,price,phases,nextLabels,steps,achievements,wishes,info} from './product'
 import {personalLine,blank,nameSchema,emailSchema,letter,recover,save,forget} from './services'
 import './style.css'
 function DeliveryPlayer({url}:{url:string}){
@@ -127,38 +127,38 @@ return ()=>{live=false;clearTimeout(poll)}
 },[n,method])
 const custom=d.achievement===achievements[6]
 function next(omit=false){
-if(n===1&&!d.recipient)return tell('Escolha para quem é a surpresa.')
-if(n===2&&!nameSchema.safeParse(d.name).success)return tell('Digite apenas o primeiro nome, usando letras.')
-if(n===3&&d.age<0)return tell("Escolha a idade para continuar.")
-if(n===4&&!omit&&custom&&!/\p{L}/u.test(d.custom))return tell('Escreva uma frase para a criança ou escolha uma sugestão.')
-if(n===7){
+if(n===1&&!nameSchema.safeParse(d.name).success)return tell('Digite apenas o primeiro nome, usando letras.')
+if(n===2&&d.age<0)return tell('Escolha a idade para continuar.')
+if(n===3&&!omit&&custom&&!/\p{L}/u.test(d.custom))return tell('Escreva uma frase para a criança ou escolha uma sugestão.')
+if(n===4){
 if(!nameSchema.safeParse(d.adult).success)return tell('Informe o primeiro nome do adulto.')
 if(!emailSchema.safeParse(d.email.trim()).success)return tell('Confira o e-mail. Exemplo: voce@exemplo.com')
 if(!d.auth||!d.terms)return tell('Confirme a autorização e aceite os termos para continuar.')
 clearCheckout();track('InitiateCheckout')
 }
 track('PersonalizationStepCompleted',n)
-if(n===4&&(omit||!d.achievement||d.achievement===achievements[7]))set('achievement',achievements[7])
-if(n===5)track('PersonalizationCompleted')
-if(edit){editing(false);go(6)}else go(n+1)
+if(n===3){
+if(omit||!d.achievement||d.achievement===achievements[7])set('achievement',achievements[7])
+track('PersonalizationCompleted')
+}
+if(edit){editing(false);go(4)}else go(n+1)
 }
 const ages=Array.from({length:18},(_,i)=>i)
-function advance(step:number){track('PersonalizationStepCompleted',step);if(step===5)track('PersonalizationCompleted');if(edit){editing(false);go(6)}else go(step+1)}
+function advance(step:number){track('PersonalizationStepCompleted',step);if(edit){editing(false);go(4)}else go(step+1)}
 function input(k:'name'|'say'|'custom'|'wish'|'adult'|'email',label:string,hint=''){return <label>{label}<input autoComplete="off" type={k==='email'?'email':'text'} placeholder={hint} maxLength={k==='name'||k==='adult'?30:110} value={d[k]} onChange={e=>set(k,e.target.value)}/></label>}
-function choices(k:'recipient'|'achievement',list:string[]){return <div className="options">{list.map(v=><button type="button" key={v} aria-pressed={d[k]===v} onClick={()=>{set(k,v);advance(k==='recipient'?1:4)}}>{v}{d[k]===v&&<Check/>}</button>)}</div>}
 function action(label:string,fn:()=>void,primary=false){return <button type="button" className={primary?'primary':'outline'} onClick={fn}>{label}</button>}
 async function copy(value:string){try{await navigator.clipboard.writeText(value);tell(value===shared?'Link privado copiado!':'Código Pix copiado!');if(value===shared)track('VideoShared')}catch{tell('Selecione e copie manualmente: '+value)}}
 
 
-function back(){if(n===8&&(!d.name||!d.email)){go(1);return}if(edit){editing(false);go(6)}else go(n===17?0:n===16||n===11?8:n-1)}
-const labels=['',...steps,'Revise seu pedido','Aguardando pagamento','Verificando pagamento…','Pagamento não confirmado','Pagamento confirmado','O Papai Noel está preparando sua mensagem!','Seu vídeo está pronto!','Não conseguimos preparar o vídeo','O pagamento expirou','Meu pedido']
-const review=[d.recipient,d.name+(d.say?' ('+d.say+')':''),d.age<0?'Idade não escolhida':d.age===0?'Menos de um ano':d.age+' ano'+(d.age===1?'':'s'),d.achievement===achievements[6]?d.custom:d.achievement===achievements[7]?'Não informada':d.achievement,d.wish||'Sem pedido']
-const resume=saved?.stage>=10&&saved.stage<=15?10:(saved?.stage<=8&&!d.name)||(saved?.stage===9&&!currentPix())?1:saved?.stage
+function back(){if(n===5&&(!d.name||!d.email)){go(1);return}if(edit){editing(false);go(4)}else go(n===17?0:n===16||n===11?5:n-1)}
+const labels=['',...steps,'','','','Aguardando pagamento','Verificando pagamento…','Pagamento não confirmado','Pagamento confirmado','O Papai Noel está preparando sua mensagem!','Seu vídeo está pronto!','Não conseguimos preparar o vídeo','O pagamento expirou','Meu pedido']
+const resume=saved?.stage>=10&&saved.stage<=15?10:(saved?.stage<=8&&!d.name)||(saved?.stage===9&&!currentPix())?1:saved?.stage<=5?saved.stage:1
 
-const totalSteps=checkoutOpen?8:7
-const skip=(n===4&&(!d.achievement||d.achievement===achievements[7]))||(n===5&&!d.wish.trim())
-const showAdvance=n<=7&&(n!==7||checkoutOpen)&&!(n===1&&!d.recipient)&&!(n===3&&d.age<0)
-const summary=<div className="summary checkout-summary"><b>{t.product}</b><p>{d.name?'Para '+d.name:'Mensagem personalizada'}{d.email?' · '+d.email:''}</p><strong>Total · {price}</strong><small>Pagamento único, sem assinatura</small><div className="summary-links">{n===8&&d.email&&<button type="button" className="link" onClick={()=>go(7)}>Corrigir e-mail</button>}{n===8&&<button type="button" className="link" onClick={()=>go(d.name&&d.email?6:1)}>Editar pedido</button>}</div></div>
+const totalSteps=checkoutOpen?5:4
+const hasAchievement=!!d.achievement&&d.achievement!==achievements[7]&&(!custom||!!d.custom.trim())
+const skip=n===3&&!hasAchievement&&!d.wish.trim()
+const showAdvance=n<=4&&(n!==4||checkoutOpen)&&!(n===2&&d.age<0)
+const summary=<div className="summary checkout-summary"><b>{t.product}</b><p>{d.name?'Para '+d.name:'Mensagem personalizada'}{d.email?' · '+d.email:''}</p><strong>Total · {price}</strong><small>Pagamento único, sem assinatura</small><div className="summary-links">{n===5&&d.email&&<button type="button" className="link" onClick={()=>go(4)}>Corrigir e-mail</button>}{n===5&&<button type="button" className="link" onClick={()=>go(d.name&&d.email?4:1)}>Editar pedido</button>}</div></div>
 return <>
 {marketing&&<aside className="marketing" role="region" aria-label="Consentimento de cookies"><div className="wrap marketing-inner"><p><b>Cookies de medição:</b> usamos o Meta Pixel sem enviar dados da criança.</p>
 <div className="marketing-actions"><button type="button" className="outline" onClick={()=>{setConsent(false);showMarketing(false)}}>Recusar</button>
@@ -166,18 +166,17 @@ return <>
 {!n?<Home checkoutOpen={checkoutOpen} go={go} open={v=>{if(v==='Preferências de anúncios'){showMarketing(true);window.scrollTo({top:0,behavior:'smooth'})}else open(v)}}/>:<>
 <header><div className="wrap nav"><Logo home={()=>go(0)}/><button onClick={()=>go(n===17?0:17)}>{n===17?'Início':'Meu pedido'}</button></div></header>
 <main className={"flow step"+n} key={n}>
-{(n<=8||[16,17].includes(n))&&<button className="back" onClick={back}><ChevronLeft size={20}/>Voltar</button>}
+{(n<=5||[16,17].includes(n))&&<button className="back" onClick={back}><ChevronLeft size={20}/>Voltar</button>}
 {n<=totalSteps?<><small>{edit?'Editar resposta':n+' de '+totalSteps+' · '+phases[n]}</small><progress aria-label="Progresso do pedido" value={n} max={totalSteps}/></>:<Divider/>}
 
-<h1 ref={title} tabIndex={-1}>{n===19?'Acompanhe sua mensagem':n===18?'Pagamento em revisão':(n===7||n===8)&&!checkoutOpen?'Sua carta está pronta!':labels[n]}</h1>
-{n===1&&<><p className="hint">Vídeo para uma criança · {price}</p>{choices('recipient',recipients)}</>}
-{n===2&&<><p>Use só o primeiro nome ou apelido. Não informe sobrenome ou outros dados pessoais.</p>{input('name','Primeiro nome','Ex.: Miguel')}{input('say','Como se pronuncia? (opcional)','Ex.: Mi-guél')}</>}
-{n===3&&<><p>Toque na idade de {d.name}.</p>
+<h1 ref={title} tabIndex={-1}>{n===19?'Acompanhe sua mensagem':n===18?'Pagamento em revisão':(n===4||n===5)&&!checkoutOpen?'Sua carta está pronta!':labels[n]}</h1>
+{n===1&&<><p>Use só o primeiro nome ou apelido. Não informe sobrenome ou outros dados pessoais.</p>{input('name','Primeiro nome','Ex.: Miguel')}{input('say','Como se pronuncia? (opcional)','Ex.: Mi-guél')}</>}
+{n===2&&<><p>Toque na idade de {d.name}.</p>
 <div className="age-grid" role="group" aria-label="Idade da criança">
-{ages.map(age=><button type="button" key={age} className={age===0?'age-zero':undefined} aria-pressed={d.age===age} aria-label={age===0?'Menos de um ano':age===1?'1 ano':age+' anos'} onClick={()=>{set('age',age);advance(3)}}>{age===0?'Menos de 1 ano':age===1?'1 ano':age+' anos'}</button>)}
+{ages.map(age=><button type="button" key={age} className={age===0?'age-zero':undefined} aria-pressed={d.age===age} aria-label={age===0?'Menos de um ano':age===1?'1 ano':age+' anos'} onClick={()=>{set('age',age);advance(2)}}>{age===0?'Menos de 1 ano':age===1?'1 ano':age+' anos'}</button>)}
 </div></>}
-{n===4&&<>
-<p>Escreva uma frase para {d.name} ou escolha uma das sugestões.</p>
+{n===3&&<>
+<p>Deixe a mensagem de {d.name} ainda mais especial, ou pule direto para a carta.</p>
 <div className="compose">
 <button type="button" className="write" aria-expanded={custom} aria-controls="compose-body" onClick={()=>set('achievement',custom?'':achievements[6])}><PenLine/>{achievements[6]}<ChevronDown/></button>
 <div id="compose-body" hidden={!custom}>
@@ -187,13 +186,33 @@ return <>
 <small className="char-count" aria-live="polite">{d.custom.length}/110 caracteres</small>
 {d.custom.trim()&&<div className="linePreview" aria-live="polite"><b>Prévia da frase</b>“{personalLine(d.custom)}”</div>}
 </div></div>
-<div className="suggestions">Sugestões de conquistas</div>
-{choices('achievement',achievements.slice(0,6))}
+<div className="suggestions">Conquista que deu orgulho (opcional)</div>
+<div className="options">{achievements.slice(0,6).map(v=><button type="button" key={v} aria-pressed={d.achievement===v} onClick={()=>set('achievement',d.achievement===v?'':v)}>{v}{d.achievement===v&&<Check/>}</button>)}</div>
+<div className="suggestions">Sonho de Natal (opcional)</div>
+{input('wish','Desejo de Natal (opcional)','Ex.: uma bicicleta')}
+<div className="chips">{wishes.map(w=><button type="button" key={w} aria-pressed={d.wish===w} onClick={()=>set('wish',d.wish===w?'':w)}>{w}</button>)}</div>
+<p className="wish-note">A mensagem fala do sonho sem prometer o presente.</p>
 </>}
-{n===5&&<>{input('wish','Desejo de Natal (opcional)','Ex.: uma bicicleta')}<div className="chips">{wishes.map(w=><button type="button" key={w} aria-pressed={d.wish===w} onClick={()=>{set('wish',w);advance(5)}}>{w}</button>)}</div><p>A mensagem fala do sonho sem prometer o presente.</p></>}
-{n===6&&<><p>Confira o nome e a idade. Para mudar um detalhe, toque em Editar abaixo da carta.</p><div className="letter">{letter(d)}<b>Papai Noel</b></div><button className="link" onClick={()=>open('Assistir exemplo')}>Assistir ao vídeo de exemplo</button>{review.map((v,i)=><div className="row" key={i}><span>{['Para','Nome','Idade','Conquista','Desejo'][i]} · {v}</span><button aria-label={["Editar destinatário","Editar nome","Editar idade","Editar conquista","Editar desejo"][i]} onClick={()=>{editing(true);go(i+1)}}>Editar</button></div>)}<h3>{price} · Pagamento único</h3></>}
-{n===7&&checkoutOpen&&<><p>Informe o e-mail do adulto que receberá o vídeo.</p>{input('adult','Seu primeiro nome','Ex.: Ana')}{input('email','Seu e-mail para entrega','voce@exemplo.com')}<label className="consent-check"><input type="checkbox" checked={d.auth} onChange={e=>set('auth',e.target.checked)}/><span><b>Sou maior de 18 anos e responsável (ou tenho autorização)</b><small>Tenho 18 anos ou mais e sou pai, mãe ou responsável legal, ou obtive consentimento específico e informado do responsável legal para personalizar e entregar o vídeo utilizando os dados fornecidos.</small></span></label><label className="consent-check"><input type="checkbox" checked={d.terms} onChange={e=>set('terms',e.target.checked)}/><span><b>Aceito os termos e políticas</b><small>Li e aceito os Termos de Uso e estou ciente das políticas de privacidade e reembolso.</small></span></label><div className="legal-links-inline">{['Termos de Uso','Política de Privacidade','Política de Reembolso'].map(s=><button type="button" className="link" key={s} onClick={()=>open(s)}>{s}</button>)}</div></>}
-{n===8&&checkoutOpen&&<>
+{n===4&&<>
+<p>Confira a carta de {d.name}. Para ajustar algo, toque em Editar abaixo.</p>
+<div className="letter">{letter(d)}<b>Papai Noel</b></div>
+<div className="edit-bar">
+<button type="button" className="link" onClick={()=>{editing(true);go(1)}}>Editar nome</button>
+<button type="button" className="link" onClick={()=>{editing(true);go(2)}}>Editar idade</button>
+<button type="button" className="link" onClick={()=>{editing(true);go(3)}}>Editar detalhes</button>
+<button type="button" className="link" onClick={()=>open('Assistir exemplo')}>Ver exemplo</button>
+</div>
+{checkoutOpen?<>
+<h2 className="delivery-heading">Quem vai receber o vídeo?</h2>
+<p>Informe o e-mail do adulto que receberá o link.</p>
+{input('adult','Seu primeiro nome','Ex.: Ana')}
+{input('email','Seu e-mail para entrega','voce@exemplo.com')}
+<label className="consent-check"><input type="checkbox" checked={d.auth} onChange={e=>set('auth',e.target.checked)}/><span><b>Sou maior de 18 anos e responsável (ou tenho autorização)</b><small>Tenho 18 anos ou mais e sou pai, mãe ou responsável legal, ou obtive consentimento específico e informado do responsável legal para personalizar e entregar o vídeo utilizando os dados fornecidos.</small></span></label>
+<label className="consent-check"><input type="checkbox" checked={d.terms} onChange={e=>set('terms',e.target.checked)}/><span><b>Aceito os termos e políticas</b><small>Li e aceito os Termos de Uso e estou ciente das políticas de privacidade e reembolso.</small></span></label>
+<div className="legal-links-inline">{['Termos de Uso','Política de Privacidade','Política de Reembolso'].map(s=><button type="button" className="link" key={s} onClick={()=>open(s)}>{s}</button>)}</div>
+</>:<><div className="summary"><b>Compras em breve</b><p>Sua mensagem pode ser personalizada e revisada. Estamos finalizando a abertura dos pagamentos.</p><strong>{price}</strong><small>Pagamento único, sem assinatura</small></div><a className="outline" href={'mailto:'+seller.email}>Falar com atendimento</a></>}
+</>}
+{n===5&&checkoutOpen&&<>
 {summary}
 <div className="payment-box">
 <div className="payment-selected" role="status" aria-live="polite">
@@ -210,7 +229,7 @@ return <>
 <PaymentBadges/>
 </div>
 </>}
-{(n===7||n===8)&&!checkoutOpen&&<><div className="summary"><b>Compras em breve</b><p>Sua mensagem pode ser personalizada e revisada. Estamos finalizando a abertura dos pagamentos.</p><strong>{price}</strong><small>Pagamento único, sem assinatura</small></div><button className="primary" onClick={()=>go(6)}>Voltar à minha carta</button><a className="outline" href={'mailto:'+seller.email}>Falar com atendimento</a></>}
+{n===5&&!checkoutOpen&&<><div className="summary"><b>Compras em breve</b><p>Sua mensagem pode ser personalizada e revisada. Estamos finalizando a abertura dos pagamentos.</p><strong>{price}</strong><small>Pagamento único, sem assinatura</small></div><button className="primary" onClick={()=>go(4)}>Voltar à minha carta</button><a className="outline" href={'mailto:'+seller.email}>Falar com atendimento</a></>}
 {n===9&&qr&&<>
 <p>{qr.live===true?'Abra o aplicativo do seu banco, escolha Pix e pague o valor informado no QR Code ou com o código copia e cola.':'Este código pertence a uma sessão de teste anterior. Não faça uma transferência.'}</p>
 <img className="pix-code" alt={qr.live===true?"QR Code Pix":"QR Code Pix de teste"} src={qr.image.startsWith('data:image/png;base64,')?qr.image:'data:image/png;base64,'+qr.image}/>
@@ -227,7 +246,7 @@ return <>
 <p>{mail==='disabled'?'A produção continua em segundo plano. Acompanhe em Meu pedido nesta mesma aba.':'O vídeo vai aparecer aqui assim que ficar pronto. Você também receberá um link por e-mail, mesmo se fechar a página.'}</p>
 </div>}
 {n===11&&<><p>Ainda não temos confirmação do pagamento. Se você já pagou, não pague novamente.</p>{action('Consultar pagamento',()=>go(10),true)}{currentPix()&&action('Ver código Pix',()=>go(9))}{(resumeInfiniteUrl()||resumeCardUrl())&&action('Voltar ao checkout',()=>location.assign((resumeInfiniteUrl()||resumeCardUrl())!))}</>}
-{n===16&&<><p>O prazo deste pagamento terminou. Se pagou e não recebeu confirmação, fale com o atendimento antes de criar outra cobrança.</p>{action('Voltar ao pedido',()=>{clearCheckout();go(d.email?8:1)},true)}</>}
+{n===16&&<><p>O prazo deste pagamento terminou. Se pagou e não recebeu confirmação, fale com o atendimento antes de criar outra cobrança.</p>{action('Voltar ao pedido',()=>{clearCheckout();go(d.email?5:1)},true)}</>}
 {n===19&&<><p>Se o pagamento foi aprovado, vamos preparar o vídeo e enviar o link para o e-mail informado no pedido. Não pague novamente. Você também pode retornar à aba original para acompanhar.</p><a className="primary" href={'mailto:'+seller.email}>Falar com atendimento</a></>}
 {n===18&&<><p>Seu pagamento está em revisão. Fale com o atendimento para verificar o pedido. Não faça outro pagamento.</p><a className="primary" href={'mailto:'+seller.email}>Falar com atendimento</a></>}
 {n===15&&<><p>{stages[stage]?.[1]}. Não pague novamente.</p>{action('Consultar novamente',()=>go(13),true)}</>}
@@ -247,15 +266,15 @@ return <>
 </section>
 <button className="link" onClick={()=>{data(blank);forget();clearCheckout();go(1)}}><Gift size={19}/>Criar outro vídeo</button>
 </>}
-{n===17&&(saved?<><h3>{labels[saved.stage]}</h3><p>{saved.stage>=8?t.product+' · '+price+' · '+saved.method:'Etapa '+saved.stage+' de '+totalSteps}</p><p>Este navegador guarda o progresso. Retome o pagamento na mesma aba. O servidor guarda as respostas por até sete dias após iniciar o checkout.</p>{action('Retomar pedido',()=>go(resume),true)}{action('Apagar progresso',()=>{forget();clearCheckout();data(blank);go(0)})}</>:<><p>Você ainda não começou um pedido neste navegador.</p>{action(t.cta,()=>go(1),true)}</>)}
-{n>7&&!(n===8&&checkoutOpen)&&n!==14&&msg&&<p className="notice" role="alert">{msg}</p>}
+{n===17&&(saved?<><h3>{labels[saved.stage]||'Seu pedido'}</h3><p>{saved.stage>=5?t.product+' · '+price+' · '+saved.method:'Etapa '+saved.stage+' de '+totalSteps}</p><p>Este navegador guarda o progresso. Retome o pagamento na mesma aba. O servidor guarda as respostas por até sete dias após iniciar o checkout.</p>{action('Retomar pedido',()=>go(resume),true)}{action('Apagar progresso',()=>{forget();clearCheckout();data(blank);go(0)})}</>:<><p>Você ainda não começou um pedido neste navegador.</p>{action(t.cta,()=>go(1),true)}</>)}
+{n>4&&!(n===5&&checkoutOpen)&&n!==14&&msg&&<p className="notice" role="alert">{msg}</p>}
 {showAdvance&&<div className="advance">{msg&&<p className="notice" role="alert">{msg}</p>}
-{n===7&&checkoutOpen&&<div className="mini-summary"><b>{d.name?'Vídeo de '+d.name:'Seu vídeo'} · {price}</b><span>Entrega em até 10 min · Pix ou cartão · Reembolso em 7 dias</span></div>}
-{n===4?<>{!skip&&action(edit?'Salvar alteração':'Continuar',()=>next(),true)}<button className="skip" onClick={()=>next(true)}>Pular esta etapa</button></>:action(skip?'Continuar sem desejo':edit?'Salvar alteração':(n===6&&!checkoutOpen?'Concluir personalização':nextLabels[n]),()=>next(),true)}</div>}
-{n===8&&checkoutOpen&&<div className="advance">{msg&&<p className="notice" role="alert">{msg}</p>}<button type="button" className="primary" disabled={busy} onClick={checkout}>{busy?'Aguarde…':!d.email?'Preencher pedido':pix?'Pagar '+price+' com Pix':'Pagar '+price+' com cartão'}</button><p className="promise">Pagamento seguro · reembolso em 7 dias</p></div>}
+{n===4&&checkoutOpen&&<div className="mini-summary"><b>{d.name?'Vídeo de '+d.name:'Seu vídeo'} · {price}</b><span>Entrega em até 10 min · Pix ou cartão · Reembolso em 7 dias</span></div>}
+{action(skip?'Pular e ver minha carta':edit?'Salvar alteração':nextLabels[n],()=>next(skip),true)}</div>}
+{n===5&&checkoutOpen&&<div className="advance">{msg&&<p className="notice" role="alert">{msg}</p>}<button type="button" className="primary" disabled={busy} onClick={checkout}>{busy?'Aguarde…':!d.email?'Preencher pedido':pix?'Pagar '+price+' com Pix':'Pagar '+price+' com cartão'}</button><p className="promise">Pagamento seguro · reembolso em 7 dias</p></div>}
 <button className="link" onClick={()=>open(support)}>{support}</button>
 </main></>}
-{modal&&<Modal title={modal==='Assistir exemplo'?'O vídeo do Miguel':modal} close={()=>open('')}>{modal==='Assistir exemplo'?<><div className="sample-player"><Player start={location.hash!=='#exemplo'}/></div><p className="sample-note">Miguel, 6 anos · 40 segundos. No seu vídeo, o Papai Noel falará o nome e os detalhes da sua criança.</p>{action(n===6?'Voltar à minha carta':'Criar meu vídeo por '+price,()=>n===6?open(''):go(1),true)}</>:policies[modal]?<><LegalContent title={modal}/><a className="link" href={policies[modal].path} target="_blank" rel="noreferrer">Abrir documento completo</a></>:<><p>{info[modal]}</p>{modal===support&&<><a className="primary" href={'mailto:'+seller.email}>Enviar e-mail</a>{action('Ver meu pedido',()=>go(17))}<a className="link" href="/reembolso" target="_blank" rel="noreferrer">Solicitar reembolso</a></>}</>}</Modal>}
+{modal&&<Modal title={modal==='Assistir exemplo'?'O vídeo do Miguel':modal} close={()=>open('')}>{modal==='Assistir exemplo'?<><div className="sample-player"><Player start={location.hash!=='#exemplo'}/></div><p className="sample-note">Miguel, 6 anos · 40 segundos. No seu vídeo, o Papai Noel falará o nome e os detalhes da sua criança.</p>{action(n===4?'Voltar à minha carta':'Criar meu vídeo por '+price,()=>n===4?open(''):go(1),true)}</>:policies[modal]?<><LegalContent title={modal}/><a className="link" href={policies[modal].path} target="_blank" rel="noreferrer">Abrir documento completo</a></>:<><p>{info[modal]}</p>{modal===support&&<><a className="primary" href={'mailto:'+seller.email}>Enviar e-mail</a>{action('Ver meu pedido',()=>go(17))}<a className="link" href="/reembolso" target="_blank" rel="noreferrer">Solicitar reembolso</a></>}</>}</Modal>}
 </>}
 const returnedFromPix=['/','/pagamento/retorno'].includes(location.pathname)&&rememberInfiniteReturn()
 const currentPath=location.pathname.replace(/\/$/,'') || '/'
