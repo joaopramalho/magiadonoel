@@ -173,24 +173,24 @@ dialog:has(.sample-player) article{padding:22px}
 .sample-player video{width:100%;height:min(54svh,480px);max-height:54svh;object-fit:contain}
 .sample-note{line-height:1.4;margin:13px 0;color:#41342d}
 @media(max-width:800px){
-.hero{display:flex;gap:0;padding:23px 0 31px}
+.hero{display:flex;gap:0;padding:18px 0 28px}
 .hero .headline{display:contents}
-.hero h1{font-size:clamp(1.95rem,7.7vw,2.65rem);margin:12px 0 10px;line-height:1.13}
-.hero .headline p{order:0;font-size:1.03rem;line-height:1.45;margin:0 0 10px}
-.hero .offer{order:1;max-width:100%}
-.hero .price{margin:8px 0 12px}
+.hero h1{font-size:clamp(1.9rem,7.4vw,2.55rem);margin:10px 0 8px;line-height:1.12}
+.hero .headline p{order:0;font-size:.98rem;line-height:1.4;margin:0 0 10px}
+.hero .offer{order:2;max-width:100%}
+.hero .price{margin:6px 0 10px}
 .hero .price strong{font-size:2rem}
-.hero .primary{min-height:60px;font-size:1.1rem}
-.hero-trust{justify-content:center;text-align:left;gap:6px;margin:14px 0 9px;font-size:.97rem}
+.hero .primary{min-height:58px;font-size:1.08rem}
+.hero-trust{justify-content:center;text-align:left;gap:6px;margin:12px 0 8px;font-size:.95rem}
 .hero .promise{text-align:center;font-size:.93rem}
 .hero-help{font-size:.93rem}
-.sample-card{order:2;max-width:none;margin-top:8px;display:grid;grid-template-columns:44% 56%;aspect-ratio:auto;min-height:178px;text-align:left;border-radius:15px;background:#fffdf8;border:1px solid #bead8c;box-shadow:0 6px 16px #64290516}
-.sample-card img{position:absolute;inset:0 auto 0 0;width:44%;height:100%;border-radius:0;object-position:center 22%}
+.sample-card{order:1;max-width:none;margin:0 0 10px;display:grid;grid-template-columns:40% 60%;aspect-ratio:auto;min-height:118px;text-align:left;border-radius:14px;background:#fffdf8;border:1px solid #bead8c;box-shadow:0 5px 14px #64290514}
+.sample-card img{position:absolute;inset:0 auto 0 0;width:40%;height:100%;border-radius:0;object-position:center 20%}
 .sample-card:before{display:none}
-.sample-card .watch{position:relative;grid-column:2;inset:auto;align-content:center;justify-items:center;text-align:center;gap:10px;padding:16px 10px;color:var(--green)}
-.sample-card .watch i{height:48px;width:48px;background:var(--red);color:white;outline:1px solid var(--red);outline-offset:3px}
-.sample-card .watch b{color:var(--green);font-size:1.13rem;text-shadow:none}
-.sample-card .watch small{font-size:.92rem;color:#55463c;text-shadow:none}
+.sample-card .watch{position:relative;grid-column:2;inset:auto;align-content:center;justify-items:center;text-align:center;gap:6px;padding:10px 8px;color:var(--green)}
+.sample-card .watch i{height:40px;width:40px;background:var(--red);color:white;outline:1px solid var(--red);outline-offset:2px}
+.sample-card .watch b{color:var(--green);font-size:1.02rem;text-shadow:none}
+.sample-card .watch small{font-size:.84rem;color:#55463c;text-shadow:none}
 .personalize{grid-template-columns:1fr;gap:22px;padding-block:38px}
 .personalize .outline{width:100%}
 .personal-list{padding:19px}
@@ -221,12 +221,12 @@ dialog:has(.sample-player) article{padding:17px}
 .alt-method:hover{border-color:var(--red);color:var(--red)}
 .checkout-steps{margin:14px 0 0;padding:12px 14px 12px 32px;background:#f8f1e3;border:1px solid var(--line);border-radius:12px;font-size:.88rem;line-height:1.45;color:#4a3b33}
 .checkout-steps li+li{margin-top:4px}
-.step8 .advance .promise{margin:8px 0 0;font-size:.84rem}
+.step5 .advance .promise{margin:8px 0 0;font-size:.84rem}
 @media(max-width:800px){
 .age-grid{gap:8px;margin:16px 0 8px}
 .age-grid button{min-height:52px;font-size:.92rem;padding:8px 4px}
-.step8 .divider{margin-bottom:8px}
-.step8 h1{margin:10px 0 12px}
+.step5 .divider{margin-bottom:8px}
+.step5 h1{margin:10px 0 12px}
 .checkout-summary{padding:12px 14px}
 .checkout-summary small{margin:4px auto}
 .payment-box{margin-top:12px}
@@ -237,7 +237,7 @@ dialog:has(.sample-player) article{padding:17px}
 .age-grid button{font-size:.86rem}
 }
 
-/* Melhorias do fluxo: contador etapa 4, checkboxes legíveis e mini-resumo na etapa 7 */
+/* Melhorias do fluxo: contador etapa 3, checkboxes legíveis, edição compacta e mini-resumo na etapa 4 */
 .char-count{display:block;min-height:0;margin:6px 0 0;text-align:right;font-size:.8rem;color:#67584d}
 .consent-check{display:flex;align-items:flex-start;gap:10px;text-align:left;margin:14px 0}
 .consent-check input[type=checkbox]{flex:none;margin:2px 0 0}
@@ -249,6 +249,12 @@ dialog:has(.sample-player) article{padding:17px}
 .mini-summary{background:#f8f1e3;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;text-align:center}
 .mini-summary b{display:block;font-size:.92rem;color:var(--green);line-height:1.3}
 .mini-summary span{display:block;font-size:.78rem;color:#55483c;margin-top:2px;line-height:1.3}
+.edit-bar{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;margin:8px 0 18px}
+.edit-bar .link{padding:6px 4px;min-height:44px;font-size:.88rem}
+.delivery-heading{font-size:1.38rem;margin:8px 0 4px}
+.wish-note{font-size:.88rem;color:#5c5047;margin-top:6px}
+.flow.step3 .options button[aria-pressed=true]{padding-right:36px}
+.flow.step3 .options button[aria-pressed=true] .lucide-check{display:block}
 @media(max-width:800px){
 .consent-check{margin:12px 0}
 .consent-check b{font-size:.9rem}
@@ -256,17 +262,18 @@ dialog:has(.sample-player) article{padding:17px}
 .mini-summary{padding:7px 10px;margin-bottom:8px}
 .mini-summary b{font-size:.88rem}
 .mini-summary span{font-size:.75rem}
+.step4 .letter{padding:20px;font-size:.96rem;line-height:1.6}
 }
 
 /* Urgência real de Natal, ícones de pagamento, rodapé centralizado e fundo dos passos */
 .urgency-pill{display:inline-flex;align-items:center;gap:7px;background:#fdf0ee;border:1px solid #e6b8bc;color:#8c1525;border-radius:99px;padding:6px 13px;font-size:.83rem;font-weight:700;margin:14px 0 4px;line-height:1.25}
 .pay-badges{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:12px}
 .pay-badge{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:28px;padding:3px 9px;border-radius:6px;background:white;border:1px solid #dfd2bc;font-size:.78rem;font-weight:700;color:#1f3b31}
-.pricing .pay-badges,.step8 .pay-badges{justify-content:center}
+.pricing .pay-badges,.step5 .pay-badges{justify-content:center}
 .footer-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px}
 .trio img{filter:brightness(1.02) contrast(1.04)}
 @media(max-width:800px){
-.urgency-pill{margin:8px auto 4px;font-size:.8rem;padding:5px 11px}
+.urgency-pill{margin:2px auto 4px;font-size:.8rem;padding:5px 11px}
 .hero .pay-badges{justify-content:center}
 }
 
