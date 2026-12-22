@@ -7,7 +7,7 @@ export const achievements=['Aprendeu a andar de bicicleta','Foi muito bem na esc
 export const wishes=['Uma bicicleta','Um telescópio','Uma boneca','Uma bola','Um passeio em família']
 export const how=['Conte sobre a criança','O Papai Noel prepara a mensagem','Receba o vídeo para guardar e compartilhar']
 export const faq=[
-['Como vou receber o vídeo?','Pronto em até 3 horas, direto no seu e-mail (pedidos até 24/12 às 12h). Você também poderá assistir nesta página e receberá um link no seu e-mail. Não precisa ficar com o site aberto. Baixe o arquivo para guardar e enviar pelo WhatsApp.'],
+['Como vou receber o vídeo?','Pronto em até 10 minutos, direto no seu e-mail (pedidos até 24/12 às 12h). Você também poderá assistir nesta página e receberá um link no seu e-mail. Não precisa ficar com o site aberto. Baixe o arquivo para guardar e enviar pelo WhatsApp.'],
 ['O Papai Noel fala o nome da criança mesmo?','Sim. Veja o vídeo do Miguel na página inicial. Ao criar o seu, informe o nome e a idade. Você também pode incluir uma conquista e um sonho de Natal.'],
 ['Qual é o valor? Preciso pagar todo mês?','Não. O valor de '+price+' é um pagamento único por vídeo personalizado, sem assinatura. Confira as formas disponíveis ao finalizar o pedido.'],
 ['Preciso enviar uma foto da criança?','Não. Também não pedimos voz, endereço, escola ou data de nascimento.'],
