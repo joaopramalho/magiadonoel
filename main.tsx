@@ -9,7 +9,7 @@ import {deliveryStatus,currentPix,startCheckout,checkCheckout,clearCheckout,paym
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Gift,Check,Copy,Download,MessageCircle,RotateCcw,Play,PenLine,ChevronDown,CreditCard,QrCode,ChevronLeft,Snowflake} from 'lucide-react'
-import {Home,Modal,Player,Logo,Divider} from './Home'
+import {Home,Modal,Player,Logo,Divider,PaymentBadges} from './Home'
 import {theme as t,price,phases,nextLabels,steps,recipients,achievements,wishes,info} from './product'
 import {personalLine,blank,nameSchema,emailSchema,letter,recover,save,forget} from './services'
 import './style.css'
@@ -207,6 +207,7 @@ return <>
 <li>Volta para esta página automaticamente</li>
 <li>Recebe o vídeo no seu e-mail em até 10 minutos</li>
 </ol>
+<PaymentBadges/>
 </div>
 </>}
 {(n===7||n===8)&&!checkoutOpen&&<><div className="summary"><b>Compras em breve</b><p>Sua mensagem pode ser personalizada e revisada. Estamos finalizando a abertura dos pagamentos.</p><strong>{price}</strong><small>Pagamento único, sem assinatura</small></div><button className="primary" onClick={()=>go(6)}>Voltar à minha carta</button><a className="outline" href={'mailto:'+seller.email}>Falar com atendimento</a></>}

@@ -258,4 +258,17 @@ dialog:has(.sample-player) article{padding:17px}
 .mini-summary span{font-size:.75rem}
 }
 
+/* Urgência real de Natal, ícones de pagamento, rodapé centralizado e fundo dos passos */
+.urgency-pill{display:inline-flex;align-items:center;gap:7px;background:#fdf0ee;border:1px solid #e6b8bc;color:#8c1525;border-radius:99px;padding:6px 13px;font-size:.83rem;font-weight:700;margin:14px 0 4px;line-height:1.25}
+.pay-badges{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:12px}
+.pay-badge{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:28px;padding:3px 9px;border-radius:6px;background:white;border:1px solid #dfd2bc;font-size:.78rem;font-weight:700;color:#1f3b31}
+.pricing .pay-badges,.step8 .pay-badges{justify-content:center}
+.footer-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px}
+.trio img{filter:brightness(1.02) contrast(1.04)}
+@media(max-width:800px){
+.urgency-pill{margin:8px auto 4px;font-size:.8rem;padding:5px 11px}
+.hero .pay-badges{justify-content:center}
+}
+
+
 
