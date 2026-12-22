@@ -171,10 +171,17 @@ async function admin(req, env, path, ctx) {
         coalesce(sum(CASE WHEN j.stage='ready' AND m.state IN ('pending','sending') THEN 1 ELSE 0 END),0) mail_pending
         FROM jobs j JOIN orders o ON o.id=j.id LEFT JOIN video_mail m ON j.id=m.job WHERE o.expires>?`, now, now),
     ])
+    let attribution={},origins=[]
+    try{
+      const a=await db('SELECT order_id,utm_source,utm_medium,utm_campaign,utm_content,fbclid,referrer,channel FROM order_attribution').all()
+      attribution=Object.fromEntries(a.results.map(x=>[x.order_id,x]))
+      const o=await db(`SELECT a.channel,count(*) orders,coalesce(sum(CASE WHEN o.live_payment=1 AND o.status='paid' THEN 1 ELSE 0 END),0) paid,coalesce(sum(CASE WHEN o.live_payment=1 AND o.status='paid' THEN o.amount ELSE 0 END),0) revenue FROM order_attribution a JOIN orders o ON o.id=a.order_id WHERE o.expires>? GROUP BY a.channel ORDER BY paid DESC,orders DESC`,now).all()
+      origins=o.results
+    }catch{/* migration 0006 pending */}
     return json({
-      totals: totals.results[0],
+      totals: totals.results[0], origins,
       rows: rows.results.map((r) => ({
-        ...r,
+        ...r, attribution: attribution[r.id]||null,
         metrics: JSON.parse(r.metrics),
         history: attempts.results.filter((a) => a.job === r.id),
       })),

@@ -3,6 +3,8 @@ import {Admin} from './Admin'
 import {LegalPage,LegalContent} from './LegalPage'
 import {policies,seller} from './legal'
 import {track,enabled,consent,setConsent} from './pixel'
+import {captureAttribution} from './attribution-client'
+captureAttribution()
 import {deliveryStatus,currentPix,startCheckout,checkCheckout,clearCheckout,paymentMethods,resumeCardUrl,resumeInfiniteUrl,rememberInfiniteReturn} from './checkout'
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'

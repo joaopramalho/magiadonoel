@@ -2,6 +2,7 @@ import Stripe from 'stripe'
 import { form } from './form.mjs'
 import { theme } from './product.ts'
 import { rememberMarketing } from './meta-conversions.mjs'
+import { rememberAttribution } from './attribution.mjs'
 
 const product = 'magia-do-noel'
 const amount = Math.round(theme.price * 100)
@@ -170,7 +171,7 @@ async function create(req,env,method,test=false) {
     VALUES(?,?,?,?,?,?,'live')`,id,method,amount,details,now,expires).run()
   const row=await rowById(env,id)
   if(!row||row.method!==method||row.amount!==amount||row.details!==details||row.status!=='pending')return fail(409,'conflict')
-  if(!test&&reserve.meta.changes)await rememberMarketing(req,env,id)
+  if(!test&&reserve.meta.changes){await rememberMarketing(req,env,id);await rememberAttribution(req,env,id)}
   if(row.response)return json(200,JSON.parse(row.response))
   // Never create a second InfinitePay link for an ambiguous request.
   // Stripe provides durable idempotency.

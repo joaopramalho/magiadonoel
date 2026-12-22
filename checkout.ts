@@ -1,6 +1,7 @@
 import { save, type blank } from './services'
 import { purchase, consent } from './pixel'
 import { theme } from './product'
+import { captureAttribution, attributionHeader } from './attribution-client'
 
 const orderKey = 'noel-order',
   sessionKey = 'noel-session',
@@ -25,6 +26,7 @@ async function request(path: string, data?: object) {
       'X-Noel-Marketing': consent()==='yes'?'yes':'no',
       'X-Order-Id': sessionStorage.getItem(orderKey) || '',
       'X-Session-Id': sessionStorage.getItem(sessionKey) || '',
+      'X-Noel-Attribution': attributionHeader(),
     },
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(25000),
@@ -44,6 +46,7 @@ async function request(path: string, data?: object) {
 }
 
 export async function startCheckout(pix: boolean, data: typeof blank) {
+  captureAttribution()
   if (!sessionStorage.getItem(orderKey))
     sessionStorage.setItem(orderKey, crypto.randomUUID())
   const result = await request(pix ? 'pix' : 'checkout', data)
