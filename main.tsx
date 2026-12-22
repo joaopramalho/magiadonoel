@@ -143,9 +143,9 @@ if(n===5)track('PersonalizationCompleted')
 if(edit){editing(false);go(6)}else go(n+1)
 }
 const ages=Array.from({length:18},(_,i)=>i)
-function advance(step:number){track('PersonalizationStepCompleted',step);if(edit){editing(false);go(6)}else go(step+1)}
+function advance(step:number){track('PersonalizationStepCompleted',step);if(step===5)track('PersonalizationCompleted');if(edit){editing(false);go(6)}else go(step+1)}
 function input(k:'name'|'say'|'custom'|'wish'|'adult'|'email',label:string,hint=''){return <label>{label}<input autoComplete="off" type={k==='email'?'email':'text'} placeholder={hint} maxLength={k==='name'||k==='adult'?30:110} value={d[k]} onChange={e=>set(k,e.target.value)}/></label>}
-function choices(k:'recipient'|'achievement',list:string[]){return <div className="options">{list.map(v=><button type="button" key={v} aria-pressed={d[k]===v} onClick={()=>{if(k==='recipient'){set('recipient',v);advance(1);return}set(k,d.achievement===v?'':v)}}>{v}{d[k]===v&&<Check/>}</button>)}</div>}
+function choices(k:'recipient'|'achievement',list:string[]){return <div className="options">{list.map(v=><button type="button" key={v} aria-pressed={d[k]===v} onClick={()=>{set(k,v);advance(k==='recipient'?1:4)}}>{v}{d[k]===v&&<Check/>}</button>)}</div>}
 function action(label:string,fn:()=>void,primary=false){return <button type="button" className={primary?'primary':'outline'} onClick={fn}>{label}</button>}
 async function copy(value:string){try{await navigator.clipboard.writeText(value);tell(value===shared?'Link privado copiado!':'Código Pix copiado!');if(value===shared)track('VideoShared')}catch{tell('Selecione e copie manualmente: '+value)}}
 
@@ -155,6 +155,7 @@ const labels=['',...steps,'Revise seu pedido','Aguardando pagamento','Verificand
 const review=[d.recipient,d.name+(d.say?' ('+d.say+')':''),d.age<0?'Idade não escolhida':d.age===0?'Menos de um ano':d.age+' ano'+(d.age===1?'':'s'),d.achievement===achievements[6]?d.custom:d.achievement===achievements[7]?'Não informada':d.achievement,d.wish||'Sem pedido']
 const resume=saved?.stage>=10&&saved.stage<=15?10:(saved?.stage<=8&&!d.name)||(saved?.stage===9&&!currentPix())?1:saved?.stage
 
+const totalSteps=checkoutOpen?8:7
 const skip=(n===4&&(!d.achievement||d.achievement===achievements[7]))||(n===5&&!d.wish.trim())
 const showAdvance=n<=7&&(n!==7||checkoutOpen)&&!(n===1&&!d.recipient)&&!(n===3&&d.age<0)
 const summary=<div className="summary checkout-summary"><b>{t.product}</b><p>{d.name?'Para '+d.name:'Mensagem personalizada'}{d.email?' · '+d.email:''}</p><strong>Total · {price}</strong><small>Pagamento único, sem assinatura</small><div className="summary-links">{n===8&&d.email&&<button type="button" className="link" onClick={()=>go(7)}>Corrigir e-mail</button>}{n===8&&<button type="button" className="link" onClick={()=>go(d.name&&d.email?6:1)}>Editar pedido</button>}</div></div>
@@ -166,7 +167,7 @@ return <>
 <header><div className="wrap nav"><Logo home={()=>go(0)}/><button onClick={()=>go(n===17?0:17)}>{n===17?'Início':'Meu pedido'}</button></div></header>
 <main className={"flow step"+n} key={n}>
 {(n<=8||[16,17].includes(n))&&<button className="back" onClick={back}><ChevronLeft size={20}/>Voltar</button>}
-{n<=7?<><small>{edit?'Editar resposta':n+' de 7 · '+phases[n]}</small><progress aria-label="Progresso da personalização" value={n} max={7}/></>:<Divider/>}
+{n<=totalSteps?<><small>{edit?'Editar resposta':n+' de '+totalSteps+' · '+phases[n]}</small><progress aria-label="Progresso do pedido" value={n} max={totalSteps}/></>:<Divider/>}
 
 <h1 ref={title} tabIndex={-1}>{n===19?'Acompanhe sua mensagem':n===18?'Pagamento em revisão':(n===7||n===8)&&!checkoutOpen?'Sua carta está pronta!':labels[n]}</h1>
 {n===1&&<><p className="hint">Vídeo para uma criança · {price}</p>{choices('recipient',recipients)}</>}
@@ -178,19 +179,20 @@ return <>
 {n===4&&<>
 <p>Escreva uma frase para {d.name} ou escolha uma das sugestões.</p>
 <div className="compose">
-<button className="write" aria-expanded={custom} aria-controls="compose-body" onClick={()=>set('achievement',custom?'':achievements[6])}><PenLine/>{achievements[6]}<ChevronDown/></button>
+<button type="button" className="write" aria-expanded={custom} aria-controls="compose-body" onClick={()=>set('achievement',custom?'':achievements[6])}><PenLine/>{achievements[6]}<ChevronDown/></button>
 <div id="compose-body" hidden={!custom}>
 <label htmlFor="phrase">O que o Papai Noel deve dizer a {d.name}?</label>
 <p id="example">Escreva a frase inteira, como se estivesse falando com {d.name}.<br/>Exemplo: “Que orgulho de ver você nadando sem boia!”</p>
 <textarea id="phrase" aria-describedby="example" rows={3} maxLength={110} value={d.custom} placeholder="Escreva aqui a sua frase" onChange={e=>set('custom',e.target.value)}/>
+<small className="char-count" aria-live="polite">{d.custom.length}/110 caracteres</small>
 {d.custom.trim()&&<div className="linePreview" aria-live="polite"><b>Prévia da frase</b>“{personalLine(d.custom)}”</div>}
 </div></div>
 <div className="suggestions">Sugestões de conquistas</div>
 {choices('achievement',achievements.slice(0,6))}
 </>}
-{n===5&&<>{input('wish','Desejo de Natal (opcional)','Ex.: uma bicicleta')}<div className="chips">{wishes.map(w=><button key={w} aria-pressed={d.wish===w} onClick={()=>set('wish',d.wish===w?'':w)}>{w}</button>)}</div><p>A mensagem fala do sonho sem prometer o presente.</p></>}
+{n===5&&<>{input('wish','Desejo de Natal (opcional)','Ex.: uma bicicleta')}<div className="chips">{wishes.map(w=><button type="button" key={w} aria-pressed={d.wish===w} onClick={()=>{set('wish',w);advance(5)}}>{w}</button>)}</div><p>A mensagem fala do sonho sem prometer o presente.</p></>}
 {n===6&&<><p>Confira o nome e a idade. Para mudar um detalhe, toque em Editar abaixo da carta.</p><div className="letter">{letter(d)}<b>Papai Noel</b></div><button className="link" onClick={()=>open('Assistir exemplo')}>Assistir ao vídeo de exemplo</button>{review.map((v,i)=><div className="row" key={i}><span>{['Para','Nome','Idade','Conquista','Desejo'][i]} · {v}</span><button aria-label={["Editar destinatário","Editar nome","Editar idade","Editar conquista","Editar desejo"][i]} onClick={()=>{editing(true);go(i+1)}}>Editar</button></div>)}<h3>{price} · Pagamento único</h3><p className="promise">Pronto em até 10 minutos, direto no seu e-mail. Pedidos até 24/12 às 12h.</p><p className="promise">Pix ou cartão · reembolso em 7 dias</p></>}
-{n===7&&checkoutOpen&&<><p>Informe o e-mail do adulto que receberá o vídeo.</p>{input('adult','Seu primeiro nome')}{input('email','Seu e-mail para entrega','voce@exemplo.com')}<label><input type="checkbox" checked={d.auth} onChange={e=>set('auth',e.target.checked)}/>Tenho 18 anos ou mais e sou pai, mãe ou responsável legal, ou obtive consentimento específico e informado do responsável legal para personalizar e entregar o vídeo utilizando os dados fornecidos.</label><label><input type="checkbox" checked={d.terms} onChange={e=>set('terms',e.target.checked)}/>Li e aceito os Termos de Uso e estou ciente das políticas de privacidade e reembolso.</label>{['Termos de Uso','Política de Privacidade','Política de Reembolso'].map(s=><button className="link" key={s} onClick={()=>open(s)}>{s}</button>)}</>}
+{n===7&&checkoutOpen&&<><p>Informe o e-mail do adulto que receberá o vídeo.</p>{input('adult','Seu primeiro nome','Ex.: Ana')}{input('email','Seu e-mail para entrega','voce@exemplo.com')}<label className="consent-check"><input type="checkbox" checked={d.auth} onChange={e=>set('auth',e.target.checked)}/><span><b>Sou maior de 18 anos e responsável (ou tenho autorização)</b><small>Tenho 18 anos ou mais e sou pai, mãe ou responsável legal, ou obtive consentimento específico e informado do responsável legal para personalizar e entregar o vídeo utilizando os dados fornecidos.</small></span></label><label className="consent-check"><input type="checkbox" checked={d.terms} onChange={e=>set('terms',e.target.checked)}/><span><b>Aceito os termos e políticas</b><small>Li e aceito os Termos de Uso e estou ciente das políticas de privacidade e reembolso.</small></span></label><div className="legal-links-inline">{['Termos de Uso','Política de Privacidade','Política de Reembolso'].map(s=><button type="button" className="link" key={s} onClick={()=>open(s)}>{s}</button>)}</div></>}
 {n===8&&checkoutOpen&&<>
 {summary}
 <div className="payment-box">
@@ -244,9 +246,10 @@ return <>
 </section>
 <button className="link" onClick={()=>{data(blank);forget();clearCheckout();go(1)}}><Gift size={19}/>Criar outro vídeo</button>
 </>}
-{n===17&&(saved?<><h3>{labels[saved.stage]}</h3><p>{saved.stage>=8?t.product+' · '+price+' · '+saved.method:'Etapa '+saved.stage+' de 7'}</p><p>Este navegador guarda o progresso. Retome o pagamento na mesma aba. O servidor guarda as respostas por até sete dias após iniciar o checkout.</p>{action('Retomar pedido',()=>go(resume),true)}{action('Apagar progresso',()=>{forget();clearCheckout();data(blank);go(0)})}</>:<><p>Você ainda não começou um pedido neste navegador.</p>{action(t.cta,()=>go(1),true)}</>)}
+{n===17&&(saved?<><h3>{labels[saved.stage]}</h3><p>{saved.stage>=8?t.product+' · '+price+' · '+saved.method:'Etapa '+saved.stage+' de '+totalSteps}</p><p>Este navegador guarda o progresso. Retome o pagamento na mesma aba. O servidor guarda as respostas por até sete dias após iniciar o checkout.</p>{action('Retomar pedido',()=>go(resume),true)}{action('Apagar progresso',()=>{forget();clearCheckout();data(blank);go(0)})}</>:<><p>Você ainda não começou um pedido neste navegador.</p>{action(t.cta,()=>go(1),true)}</>)}
 {n>7&&!(n===8&&checkoutOpen)&&n!==14&&msg&&<p className="notice" role="alert">{msg}</p>}
 {showAdvance&&<div className="advance">{msg&&<p className="notice" role="alert">{msg}</p>}
+{n===7&&checkoutOpen&&<div className="mini-summary"><b>{d.name?'Vídeo de '+d.name:'Seu vídeo'} · {price}</b><span>Entrega em até 10 min · Pix ou cartão · Reembolso em 7 dias</span></div>}
 {n===4?<>{!skip&&action(edit?'Salvar alteração':'Continuar',()=>next(),true)}<button className="skip" onClick={()=>next(true)}>Pular esta etapa</button></>:action(skip?'Continuar sem desejo':edit?'Salvar alteração':(n===6&&!checkoutOpen?'Concluir personalização':nextLabels[n]),()=>next(),true)}</div>}
 {n===8&&checkoutOpen&&<div className="advance">{msg&&<p className="notice" role="alert">{msg}</p>}<button type="button" className="primary" disabled={busy} onClick={checkout}>{busy?'Aguarde…':!d.email?'Preencher pedido':pix?'Pagar '+price+' com Pix':'Pagar '+price+' com cartão'}</button><p className="promise">Pagamento seguro · reembolso em 7 dias</p></div>}
 <button className="link" onClick={()=>open(support)}>{support}</button>

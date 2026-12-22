@@ -20,7 +20,7 @@ export const faq=[
 export const info:Record<string,string>={'Atendimento':'Precisa de ajuda com sua mensagem, entrega, privacidade ou reembolso? Escreva para '+seller.email+'. Tenha em mãos o e-mail utilizado na compra e o número do pedido, se disponível.'}
 export const legalLinks=Object.entries(policies).map(([title,p])=>({title,path:p.path}))
 
-export const phases=['','Para quem','Nome','Idade','Conquista','Desejo','Revisão','Entrega']
+export const phases=['','Para quem','Nome','Idade','Conquista','Desejo','Revisão','Entrega','Pagamento']
 export const nextLabels=['','Continuar','Escolher idade','Continuar','Continuar','Ver minha carta','Informar dados de entrega','Revisar pedido']
 
 
