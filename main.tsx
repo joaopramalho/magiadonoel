@@ -8,7 +8,7 @@ captureAttribution()
 import {deliveryStatus,currentPix,startCheckout,checkCheckout,clearCheckout,paymentMethods,resumeCardUrl,resumeInfiniteUrl,rememberInfiniteReturn} from './checkout'
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Gift,Check,Volume2,Copy,Download,MessageCircle,RotateCcw,Play,PenLine,ChevronDown,CreditCard,QrCode,ChevronLeft,Snowflake} from 'lucide-react'
+import {Gift,Check,Copy,Download,MessageCircle,RotateCcw,Play,PenLine,ChevronDown,CreditCard,QrCode,ChevronLeft,Snowflake} from 'lucide-react'
 import {Home,Modal,Player,Logo,Divider} from './Home'
 import {theme as t,price,phases,nextLabels,steps,recipients,achievements,wishes,info} from './product'
 import {personalLine,blank,nameSchema,emailSchema,letter,recover,save,forget} from './services'
@@ -36,13 +36,12 @@ const [mail,setMail]=useState('disabled')
 const [methods,setMethods]=useState({card:false,pix:false})
 const checkoutOpen=methods.card||methods.pix
 useEffect(()=>{paymentMethods().then(setMethods)},[])
-const [n,page]=useState(0),[d,data]=useState(blank),[modal,open]=useState(location.hash==='#exemplo'?'Assistir exemplo':''),[method,pick]=useState(recover()?.method||'Pix'),[msg,tell]=useState(''),[edit,editing]=useState(false),[delivery,setDelivery]=useState({url:'',expires:0}),[stage,setStage]=useState('queued'),[playing,play]=useState(false)
+const [n,page]=useState(0),[d,data]=useState(blank),[modal,open]=useState(location.hash==='#exemplo'?'Assistir exemplo':''),[method,pick]=useState(recover()?.method||'Pix'),[msg,tell]=useState(''),[edit,editing]=useState(false),[delivery,setDelivery]=useState({url:'',expires:0}),[stage,setStage]=useState('queued')
 useEffect(()=>{if(methods.card&&!methods.pix)pick('Cartão de crédito');if(methods.pix&&!methods.card)pick('Pix')},[methods.card,methods.pix])
-const title=useRef<HTMLHeadingElement>(null),sound=useRef<HTMLAudioElement|null>(null)
+const title=useRef<HTMLHeadingElement>(null)
 const saved=recover(),pix=method==='Pix',support='Atendimento',shared=delivery.url?new URL(delivery.url,location.origin).href:''
 const set=(k:keyof typeof blank,v:string|boolean|number)=>{data(old=>({...old,[k]:v}));tell('')}
-function stop(){window.speechSynthesis?.cancel();sound.current?.pause();play(false)}
-function go(to:number,prefill?:string){if(to===1&&n===0){clearCheckout();track('StartPersonalization');if(prefill)data(old=>({...old,name:prefill}))}stop();tell('');open('');page(to);if(to===0||to===17)editing(false);window.scrollTo(0,0)}
+function go(to:number,prefill?:string){if(to===1&&n===0){clearCheckout();track('StartPersonalization');if(prefill)data(old=>({...old,name:prefill}))}tell('');open('');page(to);if(to===0||to===17)editing(false);window.scrollTo(0,0)}
 const [marketing,showMarketing]=useState(enabled&&!consent())
 const qr=n===9?currentPix():null
 const [busy,setBusy]=useState(false)
@@ -126,13 +125,6 @@ if(n===12||n===13){
 }
 return ()=>{live=false;clearTimeout(poll)}
 },[n,method])
-function listen(){
-if(playing){stop();return}
-if(t.audio){const a=sound.current=new Audio(t.audio);a.onended=stop;a.play().catch(()=>{stop();tell('Áudio indisponível.')});play(true);return}
-const voice=window.speechSynthesis?.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith('pt'))
-if(!voice){tell('Não encontramos uma voz em português instalada. Você pode ler a carta ou assistir ao exemplo.');return}
-const line=new SpeechSynthesisUtterance(letter(d));line.voice=voice;line.rate=.88;line.pitch=.85;line.onend=()=>play(false);line.onerror=()=>play(false);play(true);window.speechSynthesis.speak(line)
-}
 const custom=d.achievement===achievements[6]
 function next(omit=false){
 if(n===1&&!d.recipient)return tell('Escolha para quem é a surpresa.')
@@ -197,7 +189,7 @@ return <>
 {choices('achievement',achievements.slice(0,6))}
 </>}
 {n===5&&<>{input('wish','Desejo de Natal (opcional)','Ex.: uma bicicleta')}<div className="chips">{wishes.map(w=><button key={w} aria-pressed={d.wish===w} onClick={()=>set('wish',d.wish===w?'':w)}>{w}</button>)}</div><p>A mensagem fala do sonho sem prometer o presente.</p></>}
-{n===6&&<><p>Confira o nome e a idade. Para mudar um detalhe, toque em Editar abaixo da carta.</p><div className="letter">{letter(d)}<b>Papai Noel</b></div><button className="outline" onClick={listen}><Volume2/>{playing?'Parar leitura':'Ouvir exemplo da carta'}</button><button className="link" onClick={()=>open('Assistir exemplo')}>Assistir ao vídeo de exemplo</button>{review.map((v,i)=><div className="row" key={i}><span>{['Para','Nome','Idade','Conquista','Desejo'][i]} · {v}</span><button aria-label={["Editar destinatário","Editar nome","Editar idade","Editar conquista","Editar desejo"][i]} onClick={()=>{editing(true);go(i+1)}}>Editar</button></div>)}<h3>{price} · Pagamento único</h3><p className="promise">Pronto em até 10 minutos, direto no seu e-mail. Pedidos até 24/12 às 12h.</p><p className="promise">Pix ou cartão · reembolso em 7 dias</p></>}
+{n===6&&<><p>Confira o nome e a idade. Para mudar um detalhe, toque em Editar abaixo da carta.</p><div className="letter">{letter(d)}<b>Papai Noel</b></div><button className="link" onClick={()=>open('Assistir exemplo')}>Assistir ao vídeo de exemplo</button>{review.map((v,i)=><div className="row" key={i}><span>{['Para','Nome','Idade','Conquista','Desejo'][i]} · {v}</span><button aria-label={["Editar destinatário","Editar nome","Editar idade","Editar conquista","Editar desejo"][i]} onClick={()=>{editing(true);go(i+1)}}>Editar</button></div>)}<h3>{price} · Pagamento único</h3><p className="promise">Pronto em até 10 minutos, direto no seu e-mail. Pedidos até 24/12 às 12h.</p><p className="promise">Pix ou cartão · reembolso em 7 dias</p></>}
 {n===7&&checkoutOpen&&<><p>Informe o e-mail do adulto que receberá o vídeo.</p>{input('adult','Seu primeiro nome')}{input('email','Seu e-mail para entrega','voce@exemplo.com')}<label><input type="checkbox" checked={d.auth} onChange={e=>set('auth',e.target.checked)}/>Tenho 18 anos ou mais e sou pai, mãe ou responsável legal, ou obtive consentimento específico e informado do responsável legal para personalizar e entregar o vídeo utilizando os dados fornecidos.</label><label><input type="checkbox" checked={d.terms} onChange={e=>set('terms',e.target.checked)}/>Li e aceito os Termos de Uso e estou ciente das políticas de privacidade e reembolso.</label>{['Termos de Uso','Política de Privacidade','Política de Reembolso'].map(s=><button className="link" key={s} onClick={()=>open(s)}>{s}</button>)}</>}
 {n===8&&checkoutOpen&&<>
 {summary}
